@@ -182,17 +182,25 @@ impl DeltaTracker {
 
     /// Get last known seq for a node
     pub fn last_seq(&self, node: &str) -> u64 {
-        self.node_state.get(node).map(|(_, _, s, _)| *s).unwrap_or(0)
+        self.node_state
+            .get(node)
+            .map(|(_, _, s, _)| *s)
+            .unwrap_or(0)
     }
 }
 
 impl fmt::Display for ConstraintDelta {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Delta(node={}, seq={}, +{}s/+{}v, {} ops, {} bytes)",
-            self.node, self.seq,
-            self.counter.satisfied_delta, self.counter.violations_delta,
+        write!(
+            f,
+            "Delta(node={}, seq={}, +{}s/+{}v, {} ops, {} bytes)",
+            self.node,
+            self.seq,
+            self.counter.satisfied_delta,
+            self.counter.violations_delta,
             self.constraints.len(),
-            self.wire_size())
+            self.wire_size()
+        )
     }
 }
 

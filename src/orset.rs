@@ -94,9 +94,8 @@ impl ConstraintORSet {
     /// Garbage collect tombstones older than a given sequence number per node.
     /// Only call this when you're sure all nodes have seen these operations.
     pub fn gc_tombstones(&mut self, node: &str, before_seq: u64) {
-        self.tombstones.retain(|(n, seq)| {
-            !(n == node && *seq < before_seq)
-        });
+        self.tombstones
+            .retain(|(n, seq)| !(n == node && *seq < before_seq));
     }
 }
 
@@ -104,7 +103,8 @@ impl Merge for ConstraintORSet {
     fn merge(&mut self, other: &Self) {
         // Merge elements (union of tags per constraint)
         for (constraint, tags) in &other.elements {
-            let entry = self.elements
+            let entry = self
+                .elements
                 .entry(constraint.clone())
                 .or_insert_with(HashSet::new);
             entry.extend(tags.iter().cloned());
@@ -169,8 +169,12 @@ impl ConstraintORSet {
 
 impl fmt::Display for ConstraintORSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ConstraintORSet({} active, {} tombstones)",
-            self.len(), self.tombstone_count())
+        write!(
+            f,
+            "ConstraintORSet({} active, {} tombstones)",
+            self.len(),
+            self.tombstone_count()
+        )
     }
 }
 
@@ -208,13 +212,15 @@ mod tests {
         // But node A never saw the remove — it still has the add
         // After merge: add wins (node-a's tag survives because b tombstoned node-b's tag)
         // In this case b tombstoned node-a's tag, so add-wins requires a NEW add
-        
+
         // Re-add from node-b after removing — add-wins means new add survives
         b.add("bounds_check", "node-b");
 
         let merged = a.merged(&b);
-        assert!(merged.contains("bounds_check"),
-            "add-wins: re-added constraint should survive");
+        assert!(
+            merged.contains("bounds_check"),
+            "add-wins: re-added constraint should survive"
+        );
     }
 
     #[test]

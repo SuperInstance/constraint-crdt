@@ -13,22 +13,22 @@
 //! 3. TTL lifespan parameters → DecayCounter (time-decay CRDT)
 //! 4. TTL bloom hashes → BloomCRDT (compressed membership sync)
 
-use crate::merge::Merge;
-use crate::state::ConstraintState;
 use crate::bloom::BloomCRDT;
-use crate::sketch::SketchCRDT;
 use crate::decay::DecayCounter;
+use crate::merge::Merge;
+use crate::sketch::SketchCRDT;
+use crate::state::ConstraintState;
 use crate::vclock::VectorClock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// TTL type mapping to CRDT semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TtlType {
-    Tile,     // knowledge rots (1 hour)
-    Task,     // work expires (5 min)
-    Agent,    // presence is active (1 min)
-    Bearing,  // bearings drift (30s)
-    Trust,    // trust decays slow (24h)
+    Tile,    // knowledge rots (1 hour)
+    Task,    // work expires (5 min)
+    Agent,   // presence is active (1 min)
+    Bearing, // bearings drift (30s)
+    Trust,   // trust decays slow (24h)
 }
 
 impl TtlType {
@@ -45,11 +45,11 @@ impl TtlType {
     pub fn decay_half_life(&self) -> f64 {
         // TTL type determines how fast violations decay
         match self {
-            TtlType::Tile => 3600.0,     // knowledge: same as lifespan
-            TtlType::Task => 300.0,       // work: fast decay
-            TtlType::Agent => 30.0,       // presence: very fast
-            TtlType::Bearing => 60.0,     // bearing: medium
-            TtlType::Trust => 7200.0,     // trust: slow decay
+            TtlType::Tile => 3600.0,  // knowledge: same as lifespan
+            TtlType::Task => 300.0,   // work: fast decay
+            TtlType::Agent => 30.0,   // presence: very fast
+            TtlType::Bearing => 60.0, // bearing: medium
+            TtlType::Trust => 7200.0, // trust: slow decay
         }
     }
 }
@@ -57,9 +57,19 @@ impl TtlType {
 /// Three states of a TTL-annotated constraint.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TtlState {
-    Active { satisfied: bool, remaining_secs: f64 },
-    Expired { last_value: bool, since_secs: f64, context: DeathContext },
-    Emerged { betti: i64, expired_count: u64 },
+    Active {
+        satisfied: bool,
+        remaining_secs: f64,
+    },
+    Expired {
+        last_value: bool,
+        since_secs: f64,
+        context: DeathContext,
+    },
+    Emerged {
+        betti: i64,
+        expired_count: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,7 +97,10 @@ impl TtlCrdtConstraint {
         Self {
             id,
             ttl_type,
-            state: TtlState::Active { satisfied: false, remaining_secs: ttl_type.default_lifespan_secs() },
+            state: TtlState::Active {
+                satisfied: false,
+                remaining_secs: ttl_type.default_lifespan_secs(),
+            },
             use_count: 0,
             created_ns: now_ns(),
             base_lifespan: ttl_type.default_lifespan_secs(),
@@ -111,7 +124,9 @@ impl TtlCrdtConstraint {
                     let ctx = if load > 1.5 {
                         DeathContext::LoadKilled { load }
                     } else if self.use_count > 10000 {
-                        DeathContext::UseExhausted { evaluations: self.use_count }
+                        DeathContext::UseExhausted {
+                            evaluations: self.use_count,
+                        }
                     } else {
                         DeathContext::TimeExpired
                     };
@@ -122,7 +137,10 @@ impl TtlCrdtConstraint {
                     };
                     false
                 } else {
-                    self.state = TtlState::Active { satisfied, remaining_secs: remaining };
+                    self.state = TtlState::Active {
+                        satisfied,
+                        remaining_secs: remaining,
+                    };
                     true
                 }
             }
@@ -213,7 +231,8 @@ impl TtlCrdtNode {
         let c = TtlCrdtConstraint::new(id, ttl_type);
         self.bloom.insert(&c.crdt_id());
         self.constraints.push(c);
-        self.crdt_state.add_constraint(&format!("{}:{}", ttl_type.name(), id));
+        self.crdt_state
+            .add_constraint(&format!("{}:{}", ttl_type.name(), id));
         self.clock.increment(&self.node_id);
         self.stats.constraints_created += 1;
     }
@@ -238,7 +257,10 @@ impl TtlCrdtNode {
             }
 
             // Record satisfied evaluations
-            if let TtlState::Active { satisfied: true, .. } = c.state {
+            if let TtlState::Active {
+                satisfied: true, ..
+            } = c.state
+            {
                 self.crdt_state.record_satisfied(1);
             }
         }
@@ -287,7 +309,10 @@ impl TtlCrdtNode {
 
     /// Active constraint count.
     pub fn active_count(&self) -> usize {
-        self.constraints.iter().filter(|c| matches!(c.state, TtlState::Active { .. })).count()
+        self.constraints
+            .iter()
+            .filter(|c| matches!(c.state, TtlState::Active { .. }))
+            .count()
     }
 
     /// Expired constraint count.
@@ -347,7 +372,7 @@ mod tests {
     fn test_expiry_with_instant_death() {
         let mut node = TtlCrdtNode::new("test", (0, 0));
         node.add_constraint(TtlType::Task, 1);
-        
+
         // Force expiry by setting created far in the past
         node.constraints[0].created_ns = 0; // Epoch = long ago
         let events = node.evaluate(1.0);

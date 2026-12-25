@@ -24,43 +24,43 @@
 //! - `simulation` — Deterministic network simulation
 //! - `plato` — HTTP client for PLATO server (feature-gated)
 
-pub mod merge;
-pub mod state;
-pub mod counter;
-pub mod pncounter;
-pub mod orset;
-pub mod eisenstein;
-pub mod tile;
-pub mod vclock;
-pub mod delta;
-pub mod merkle;
-pub mod gossip;
-pub mod simulation;
 pub mod bloom;
-pub mod geometric;
+pub mod counter;
 pub mod decay;
-pub mod sketch;
-pub mod ttl_crdt;
+pub mod delta;
+pub mod eisenstein;
+pub mod geometric;
+pub mod gossip;
+pub mod merge;
+pub mod merkle;
+pub mod orset;
 #[cfg(feature = "plato")]
 pub mod plato;
+pub mod pncounter;
+pub mod simulation;
+pub mod sketch;
+pub mod state;
+pub mod tile;
+pub mod ttl_crdt;
+pub mod vclock;
 
 pub use bloom::BloomCRDT;
+pub use decay::{DecayConstraintState, DecayCounter};
 pub use geometric::{GeometricNode, GossipExperiment as GeometricExperiment};
-pub use decay::{DecayCounter, DecayConstraintState};
 pub use sketch::SketchCRDT;
-pub use ttl_crdt::{TtlCrdtNode, TtlCrdtConstraint, TtlState, TtlType, EmergenceEvent};
+pub use ttl_crdt::{EmergenceEvent, TtlCrdtConstraint, TtlCrdtNode, TtlState, TtlType};
 
-pub use merge::Merge;
-pub use state::ConstraintState;
 pub use counter::ConstraintGCounter;
-pub use pncounter::PNCounter;
-pub use orset::ConstraintORSet;
-pub use eisenstein::EisensteinRegister;
-pub use tile::FleetTile;
-pub use vclock::VectorClock;
 pub use delta::{ConstraintDelta, DeltaTracker};
+pub use eisenstein::EisensteinRegister;
+pub use gossip::{exchange as gossip_exchange, GossipMessage, GossipNode};
+pub use merge::Merge;
 pub use merkle::StateHash;
-pub use gossip::{GossipNode, GossipMessage, exchange as gossip_exchange};
-pub use simulation::Simulation;
+pub use orset::ConstraintORSet;
 #[cfg(feature = "plato")]
 pub use plato::PlatoClient;
+pub use pncounter::PNCounter;
+pub use simulation::Simulation;
+pub use state::ConstraintState;
+pub use tile::FleetTile;
+pub use vclock::VectorClock;

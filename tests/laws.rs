@@ -94,11 +94,9 @@ fn counter_laws() {
     laws(&g, canon);
     let p = reachable(
         vec![PNCounter::new()],
-        &[
-            &|c| c.increment("a", 1),
-            &|c| c.increment("b", 1),
-            &|c| c.decrement("a", 1),
-        ],
+        &[&|c| c.increment("a", 1), &|c| c.increment("b", 1), &|c| {
+            c.decrement("a", 1)
+        }],
         3,
         60,
         canon,
@@ -321,7 +319,9 @@ fn replicas_agree_with_a_brute_force_model() {
                     replicas[i].0.record_satisfied(1);
                     replicas[i].1.satisfied[i] += 1;
                 }
-                3 => replicas[i].0.update_position((pick(3) as i32, pick(3) as i32)),
+                3 => replicas[i]
+                    .0
+                    .update_position((pick(3) as i32, pick(3) as i32)),
                 4 => wire.push(replicas[i].clone()),
                 _ if !wire.is_empty() => {
                     let msg = wire[pick(wire.len() as u64)].clone();

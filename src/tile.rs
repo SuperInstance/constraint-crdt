@@ -4,10 +4,10 @@
 //! By making tiles CRDTs, multiple agents can contribute to the same room
 //! without coordination — tiles merge automatically.
 
-use crate::merge::Merge;
 use crate::counter::ConstraintGCounter;
-use crate::orset::ConstraintORSet;
 use crate::eisenstein::EisensteinRegister;
+use crate::merge::Merge;
+use crate::orset::ConstraintORSet;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -152,11 +152,16 @@ impl Merge for FleetTile {
 
 impl fmt::Display for FleetTile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Tile({}/{} by={}, {} bytes, {} constraints, {})",
-            self.room, self.id, self.author,
+        write!(
+            f,
+            "Tile({}/{} by={}, {} bytes, {} constraints, {})",
+            self.room,
+            self.id,
+            self.author,
             self.content.len(),
             self.constraints.len(),
-            self.metrics)
+            self.metrics
+        )
     }
 }
 

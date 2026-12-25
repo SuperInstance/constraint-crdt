@@ -2,10 +2,10 @@
 //!
 //! Eventually-consistent state sync via Merkle hash exchange.
 
-use crate::merge::Merge;
-use crate::state::ConstraintState;
-use crate::merkle::StateHash;
 use crate::delta::{ConstraintDelta, DeltaTracker};
+use crate::merge::Merge;
+use crate::merkle::StateHash;
+use crate::state::ConstraintState;
 use crate::vclock::VectorClock;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -32,10 +32,7 @@ pub enum GossipMessage {
         clock: VectorClock,
     },
     /// "Acknowledged"
-    Ack {
-        node: String,
-        clock: VectorClock,
-    },
+    Ack { node: String, clock: VectorClock },
 }
 
 /// The gossip state machine for a single node.
@@ -104,7 +101,11 @@ impl GossipNode {
         self.rounds += 1;
 
         match msg {
-            GossipMessage::Ping { node, state_hash, clock } => {
+            GossipMessage::Ping {
+                node,
+                state_hash,
+                clock,
+            } => {
                 self.peer_hashes.insert(node.clone(), *state_hash);
                 let my_hash = self.state_hash();
 
@@ -149,7 +150,11 @@ impl GossipNode {
             }
 
             // Deltas are not applied to the state yet; only the clock is.
-            GossipMessage::Delta { node: _, delta: _, clock } => {
+            GossipMessage::Delta {
+                node: _,
+                delta: _,
+                clock,
+            } => {
                 self.clock.merge(clock);
                 GossipResult {
                     responses: vec![GossipMessage::Ack {
@@ -175,9 +180,15 @@ impl GossipNode {
         }
     }
 
-    pub fn rounds(&self) -> u64 { self.rounds }
-    pub fn syncs(&self) -> u64 { self.syncs }
-    pub fn peer_count(&self) -> usize { self.peer_hashes.len() }
+    pub fn rounds(&self) -> u64 {
+        self.rounds
+    }
+    pub fn syncs(&self) -> u64 {
+        self.syncs
+    }
+    pub fn peer_count(&self) -> usize {
+        self.peer_hashes.len()
+    }
 }
 
 /// Run a complete gossip exchange between two nodes.
@@ -189,19 +200,24 @@ pub fn exchange(a: &mut GossipNode, b: &mut GossipNode) -> bool {
     let mut changed = false;
     for resp in &r1.responses {
         let r2 = a.receive(resp);
-        if r2.state_changed { changed = true; }
+        if r2.state_changed {
+            changed = true;
+        }
     }
     changed
 }
 
 impl fmt::Display for GossipNode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "GossipNode({}, {} constraints, {} peers, {} rounds, hash={})",
+        write!(
+            f,
+            "GossipNode({}, {} constraints, {} peers, {} rounds, hash={})",
             self.node_id,
             self.state.active_constraint_count(),
             self.peer_count(),
             self.rounds,
-            self.state_hash())
+            self.state_hash()
+        )
     }
 }
 
@@ -238,7 +254,7 @@ mod tests {
         // 2. b.receive(Ping) → hash_a ≠ hash_b → Sync{b, state_b(empty)}
         // 3. a.receive(Sync{b, empty}) → a merges empty → no change
         // Result: a still has c1, b still empty. Need b→a exchange.
-        
+
         exchange(&mut b, &mut a);
         // 1. b.ping() → Ping{b, hash_b}
         // 2. a.receive(Ping) → hash_a ≠ hash_b → Sync{a, state_a(c1)}
@@ -264,10 +280,14 @@ mod tests {
         // After a→b: a has b's empty state. After b→a: b has a's state (c1+c2? no, just c1)
         // Let's be explicit:
 
-        assert!(a.state.constraints.contains("c2"),
-            "a should have c2 from b's sync");
-        assert!(b.state.constraints.contains("c1"),
-            "b should have c1 from a's sync");
+        assert!(
+            a.state.constraints.contains("c2"),
+            "a should have c2 from b's sync"
+        );
+        assert!(
+            b.state.constraints.contains("c1"),
+            "b should have c1 from a's sync"
+        );
         assert_eq!(a.state.active_constraint_count(), 2);
         assert_eq!(b.state.active_constraint_count(), 2);
     }

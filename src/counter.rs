@@ -55,21 +55,31 @@ impl ConstraintGCounter {
 
     /// Total violations across all nodes
     pub fn total_violations(&self) -> u64 {
-        self.violations.values().fold(0, |a, &b| a.saturating_add(b))
+        self.violations
+            .values()
+            .fold(0, |a, &b| a.saturating_add(b))
     }
 
     /// Satisfaction rate (0.0 - 1.0)
     pub fn satisfaction_rate(&self) -> f64 {
-        let total = self.total_satisfied().saturating_add(self.total_violations());
-        if total == 0 { return 1.0; }
+        let total = self
+            .total_satisfied()
+            .saturating_add(self.total_violations());
+        if total == 0 {
+            return 1.0;
+        }
         self.total_satisfied() as f64 / total as f64
     }
 
     /// Nodes reporting
     pub fn node_count(&self) -> usize {
         let mut nodes: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        for k in self.counts.keys() { nodes.insert(k); }
-        for k in self.violations.keys() { nodes.insert(k); }
+        for k in self.counts.keys() {
+            nodes.insert(k);
+        }
+        for k in self.violations.keys() {
+            nodes.insert(k);
+        }
         nodes.len()
     }
 
@@ -101,11 +111,15 @@ impl Merge for ConstraintGCounter {
 
 impl fmt::Display for ConstraintGCounter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ConstraintGCounter({}/{} satisfied, {} nodes, {:.1}% rate)",
+        write!(
+            f,
+            "ConstraintGCounter({}/{} satisfied, {} nodes, {:.1}% rate)",
             self.total_satisfied(),
-            self.total_satisfied().saturating_add(self.total_violations()),
+            self.total_satisfied()
+                .saturating_add(self.total_violations()),
             self.node_count(),
-            self.satisfaction_rate() * 100.0)
+            self.satisfaction_rate() * 100.0
+        )
     }
 }
 

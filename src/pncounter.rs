@@ -71,8 +71,12 @@ impl PNCounter {
     /// Number of nodes contributing
     pub fn node_count(&self) -> usize {
         let mut nodes: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        for k in self.p.keys() { nodes.insert(k); }
-        for k in self.n.keys() { nodes.insert(k); }
+        for k in self.p.keys() {
+            nodes.insert(k);
+        }
+        for k in self.n.keys() {
+            nodes.insert(k);
+        }
         nodes.len()
     }
 }
@@ -98,9 +102,14 @@ fn clamp_i64(v: i128) -> i64 {
 
 impl fmt::Display for PNCounter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "PNCounter(+{} -{} = {}, {} nodes)",
-            self.total_positive(), self.total_negative(),
-            self.value(), self.node_count())
+        write!(
+            f,
+            "PNCounter(+{} -{} = {}, {} nodes)",
+            self.total_positive(),
+            self.total_negative(),
+            self.value(),
+            self.node_count()
+        )
     }
 }
 

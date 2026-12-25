@@ -186,8 +186,15 @@ fn double_hash(item: &str) -> (u64, u64) {
 
 impl fmt::Display for BloomCRDT {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "BloomCRDT({} items, {} bits, k={}, FPR={:.4}, {} bytes)",
-            self.count, self.m, self.k, self.estimated_fpr(), self.space_bytes())
+        write!(
+            f,
+            "BloomCRDT({} items, {} bits, k={}, FPR={:.4}, {} bytes)",
+            self.count,
+            self.m,
+            self.k,
+            self.estimated_fpr(),
+            self.space_bytes()
+        )
     }
 }
 
@@ -200,8 +207,10 @@ mod tests {
     fn test_no_false_negatives() {
         let mut bf = BloomCRDT::new(1000, 0.01);
         let items: Vec<String> = (0..1000).map(|i| format!("constraint_{}", i)).collect();
-        for item in &items { bf.insert(item); }
-        
+        for item in &items {
+            bf.insert(item);
+        }
+
         // Every inserted item must be found
         for item in &items {
             assert!(bf.contains(item), "False negative for {}", item);
@@ -211,7 +220,9 @@ mod tests {
     #[test]
     fn test_measured_false_positive_rate() {
         let mut bf = BloomCRDT::new(1000, 0.01);
-        for i in 0..1000 { bf.insert(&format!("item_{}", i)); }
+        for i in 0..1000 {
+            bf.insert(&format!("item_{}", i));
+        }
 
         let mut false_positives = 0;
         let trials = 100_000;
@@ -244,16 +255,19 @@ mod tests {
     #[test]
     fn test_merge_commutative() {
         let mut a = BloomCRDT::new(100, 0.01);
-        a.insert("a1"); a.insert("a2");
+        a.insert("a1");
+        a.insert("a2");
         let mut b = BloomCRDT::new(100, 0.01);
-        b.insert("b1"); b.insert("b2");
+        b.insert("b1");
+        b.insert("b2");
         assert!(laws::check_commutative(&a, &b));
     }
 
     #[test]
     fn test_merge_idempotent() {
         let mut a = BloomCRDT::new(100, 0.01);
-        a.insert("a1"); a.insert("a2");
+        a.insert("a1");
+        a.insert("a2");
         assert!(laws::check_idempotent(&a));
     }
 
@@ -284,8 +298,10 @@ mod tests {
         let bloom_bytes = bf.wire_size();
         let exact_bytes = 10_000 * 32; // Assuming ~32 byte constraint IDs
         let ratio = bloom_bytes as f64 / exact_bytes as f64;
-        println!("Bloom: {} bytes, Exact: {} bytes, Ratio: {:.2}x", 
-            bloom_bytes, exact_bytes, ratio);
+        println!(
+            "Bloom: {} bytes, Exact: {} bytes, Ratio: {:.2}x",
+            bloom_bytes, exact_bytes, ratio
+        );
         assert!(ratio < 0.15, "Bloom should be much smaller");
     }
 }

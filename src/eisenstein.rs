@@ -109,8 +109,11 @@ impl EisensteinRegister {
 
 impl fmt::Display for EisensteinRegister {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "E12({},{} norm={} from={})", 
-            self.position.0, self.position.1, self.norm, self.node)
+        write!(
+            f,
+            "E12({},{} norm={} from={})",
+            self.position.0, self.position.1, self.norm, self.node
+        )
     }
 }
 
@@ -130,7 +133,7 @@ mod tests {
     #[test]
     fn test_lower_norm_wins() {
         let mut a = EisensteinRegister::new((3, 3), "node-a"); // norm = 9
-        let b = EisensteinRegister::new((1, 0), "node-b");     // norm = 1
+        let b = EisensteinRegister::new((1, 0), "node-b"); // norm = 1
         a.merge(&b);
         assert_eq!(a.position, (1, 0)); // Lower norm wins
     }

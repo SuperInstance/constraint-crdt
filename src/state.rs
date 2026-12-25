@@ -3,10 +3,10 @@
 //! The top-level state of a constraint satisfaction system as a single CRDT.
 //! Combines all sub-CRDTs into one mergeable unit.
 
-use crate::merge::Merge;
 use crate::counter::ConstraintGCounter;
-use crate::orset::ConstraintORSet;
 use crate::eisenstein::EisensteinRegister;
+use crate::merge::Merge;
+use crate::orset::ConstraintORSet;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -100,11 +100,15 @@ impl Merge for ConstraintState {
 
 impl fmt::Display for ConstraintState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ConstraintState(node={}, v={}, {} active, {:.1}% satisfied, pos={})",
-            self.node_id, self.version,
+        write!(
+            f,
+            "ConstraintState(node={}, v={}, {} active, {:.1}% satisfied, pos={})",
+            self.node_id,
+            self.version,
             self.active_constraint_count(),
             self.satisfaction_rate() * 100.0,
-            self.position)
+            self.position
+        )
     }
 }
 

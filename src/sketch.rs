@@ -126,8 +126,14 @@ impl Merge for SketchCRDT {
 
 impl fmt::Display for SketchCRDT {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SketchCRDT({}×{}, {} total, {} bytes)",
-            self.d, self.w, self.total, self.space_bytes())
+        write!(
+            f,
+            "SketchCRDT({}×{}, {} total, {} bytes)",
+            self.d,
+            self.w,
+            self.total,
+            self.space_bytes()
+        )
     }
 }
 
@@ -142,7 +148,7 @@ mod tests {
         for i in 0..1000 {
             sketch.record(&format!("item_{}", i % 10), 1);
         }
-        
+
         // Each item_0..9 was recorded 100 times
         for i in 0..10 {
             let est = sketch.estimate(&format!("item_{}", i));
@@ -154,7 +160,7 @@ mod tests {
     fn test_accuracy() {
         let mut sketch = SketchCRDT::new(0.001, 0.01);
         let n = 100_000;
-        
+
         // Record 100 items with varying frequencies
         for i in 0..100 {
             let count = (i + 1) as u64 * 10;
@@ -171,7 +177,7 @@ mod tests {
             let error = (est as f64 - true_count as f64) / true_count as f64;
             max_error = max_error.max(error);
         }
-        
+
         println!("Max relative error: {:.4} (target < 0.01)", max_error);
         // Sketch overestimates due to hash collisions, but should be reasonable
         assert!(max_error < 0.5, "Error too high: {:.4}", max_error);
@@ -183,8 +189,10 @@ mod tests {
         let sketch_bytes = sketch.space_bytes();
         let exact_bytes = 1_000_000 * 8; // 1M items × 8 bytes
         let ratio = sketch_bytes as f64 / exact_bytes as f64;
-        println!("Sketch: {} bytes, Exact: {} bytes, Ratio: {:.4}x",
-            sketch_bytes, exact_bytes, ratio);
+        println!(
+            "Sketch: {} bytes, Exact: {} bytes, Ratio: {:.4}x",
+            sketch_bytes, exact_bytes, ratio
+        );
         assert!(ratio < 0.02, "Sketch should be <2% of exact storage");
     }
 
@@ -192,14 +200,14 @@ mod tests {
     fn test_merge_preserves_estimates() {
         let mut a = SketchCRDT::new(0.01, 0.01);
         let mut b = SketchCRDT::new(0.01, 0.01);
-        
+
         a.record("item_0", 100);
         a.record("item_1", 50);
         b.record("item_2", 200);
         b.record("item_1", 75);
 
         let merged = a.merged(&b);
-        
+
         assert!(merged.estimate("item_0") >= 100);
         assert!(merged.estimate("item_1") >= 75); // max of 50, 75
         assert!(merged.estimate("item_2") >= 200);
@@ -225,8 +233,12 @@ mod tests {
     #[test]
     fn test_threshold_checking() {
         let mut sketch = SketchCRDT::new(0.01, 0.01);
-        for _ in 0..50 { sketch.record("violation_a", 1); }
-        for _ in 0..5 { sketch.record("violation_b", 1); }
+        for _ in 0..50 {
+            sketch.record("violation_a", 1);
+        }
+        for _ in 0..5 {
+            sketch.record("violation_b", 1);
+        }
 
         assert!(sketch.exceeds("violation_a", 10));
         assert!(!sketch.exceeds("violation_b", 10));

@@ -4,10 +4,9 @@
 
 use constraint_crdt::*;
 
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    
+
     if args.len() < 2 {
         print_help();
         return;
@@ -30,7 +29,8 @@ fn main() {
 
 fn print_help() {
     println!("constraint-crdt CLI v{}", env!("CARGO_PKG_VERSION"));
-    println!(r#"
+    println!(
+        r#"
 USAGE:
   constraint-crdt <command>
 
@@ -51,7 +51,8 @@ CRDT TYPES:
   FleetTile           PLATO tile with content integrity
   VectorClock         Causal ordering
   ConstraintState     Composite of all above
-"#);
+"#
+    );
 }
 
 fn run_demo() {
@@ -76,7 +77,11 @@ fn run_demo() {
     orset.add("bounds_check", "forgemaster");
     orset.add("norm_check", "oracle1");
     orset.add("holonomy", "jetsonclaw1");
-    println!("OR-Set: {} (active: {:?})", orset, orset.active_constraints());
+    println!(
+        "OR-Set: {} (active: {:?})",
+        orset,
+        orset.active_constraints()
+    );
 
     // Eisenstein register
     let reg = EisensteinRegister::new((3, -1), "forgemaster");
@@ -120,8 +125,14 @@ fn run_merge_demo() {
     // Three-way merge
     let merged = a.merged(&b).merged(&c);
     println!("\nMerged: {}", merged);
-    println!("Active constraints: {:?}", merged.constraints.active_constraints());
-    println!("Satisfaction rate: {:.1}%", merged.satisfaction_rate() * 100.0);
+    println!(
+        "Active constraints: {:?}",
+        merged.constraints.active_constraints()
+    );
+    println!(
+        "Satisfaction rate: {:.1}%",
+        merged.satisfaction_rate() * 100.0
+    );
 }
 
 fn run_fleet_sim() {
@@ -129,13 +140,17 @@ fn run_fleet_sim() {
 
     let nodes = ["forgemaster", "oracle1", "jetsonclaw1", "zeroclaw"];
     let constraints = [
-        "bounds_check", "norm_check", "holonomy", "consensus",
-        "cuda_kernel", "integrity", "drift_check", "eisenstein_norm",
+        "bounds_check",
+        "norm_check",
+        "holonomy",
+        "consensus",
+        "cuda_kernel",
+        "integrity",
+        "drift_check",
+        "eisenstein_norm",
     ];
 
-    let mut states: Vec<ConstraintState> = nodes.iter()
-        .map(|n| ConstraintState::new(n))
-        .collect();
+    let mut states: Vec<ConstraintState> = nodes.iter().map(|n| ConstraintState::new(n)).collect();
 
     // Round 1: Each node adds constraints independently
     println!("--- Round 1: Independent operation ---");
@@ -147,14 +162,18 @@ fn run_fleet_sim() {
         }
         state.record_satisfied(500 + (i as u64) * 200);
         state.record_violations((i as u64) * 3);
-        println!("  {}: {} active, {:.0}% satisfied",
-            nodes[i], state.active_constraint_count(), state.satisfaction_rate() * 100.0);
+        println!(
+            "  {}: {} active, {:.0}% satisfied",
+            nodes[i],
+            state.active_constraint_count(),
+            state.satisfaction_rate() * 100.0
+        );
     }
 
     // Round 2: Pairwise merge (gossip protocol)
     println!("\n--- Round 2: Gossip merge ---");
     for i in 0..states.len() {
-        for j in (i+1)..states.len() {
+        for j in (i + 1)..states.len() {
             let snapshot_j = states[j].clone();
             let snapshot_i = states[i].clone();
             states[i].merge(&snapshot_j);
@@ -162,15 +181,22 @@ fn run_fleet_sim() {
         }
     }
     for (i, state) in states.iter().enumerate() {
-        println!("  {}: {} active, {:.0}% satisfied",
-            nodes[i], state.active_constraint_count(), state.satisfaction_rate() * 100.0);
+        println!(
+            "  {}: {} active, {:.0}% satisfied",
+            nodes[i],
+            state.active_constraint_count(),
+            state.satisfaction_rate() * 100.0
+        );
     }
 
     // Verify convergence
     let counts: Vec<usize> = states.iter().map(|s| s.active_constraint_count()).collect();
     let all_equal = counts.windows(2).all(|w| w[0] == w[1]);
-    println!("\nConverged: {} (all nodes see {} constraints)",
-        if all_equal { "YES" } else { "NO" }, counts[0]);
+    println!(
+        "\nConverged: {} (all nodes see {} constraints)",
+        if all_equal { "YES" } else { "NO" },
+        counts[0]
+    );
 }
 
 fn run_vclock_demo() {
@@ -184,8 +210,14 @@ fn run_vclock_demo() {
     vc_b.increment("oracle1");
     println!("After oracle1 event: {}", vc_b);
 
-    println!("A happened-before B: {}", vc_a.happened_before_or_equal(&vc_b));
-    println!("B happened-before A: {}", vc_b.happened_before_or_equal(&vc_a));
+    println!(
+        "A happened-before B: {}",
+        vc_a.happened_before_or_equal(&vc_b)
+    );
+    println!(
+        "B happened-before A: {}",
+        vc_b.happened_before_or_equal(&vc_a)
+    );
     println!("A concurrent B: {}", vc_a.is_concurrent(&vc_b));
 
     let mut vc_c = VectorClock::new();
@@ -221,7 +253,10 @@ fn run_delta_demo() {
     let full = ConstraintState::new("forgemaster");
     let full_json = serde_json::to_string(&full).unwrap_or_default();
     println!("\nFull state: {} bytes", full_json.len());
-    println!("Delta overhead: ~{}x smaller", full_json.len() / d2.wire_size().max(1));
+    println!(
+        "Delta overhead: ~{}x smaller",
+        full_json.len() / d2.wire_size().max(1)
+    );
 }
 
 fn run_bench() {
@@ -232,7 +267,7 @@ fn run_bench() {
     let mut a = ConstraintGCounter::new();
     a.record_satisfied("node-a", 100);
     let b = ConstraintGCounter::new();
-    
+
     let start = std::time::Instant::now();
     for _ in 0..iterations {
         let mut c = a.clone();
@@ -241,13 +276,21 @@ fn run_bench() {
     }
     let elapsed = start.elapsed();
     let ns_per = elapsed.as_nanos() as f64 / iterations as f64;
-    println!("G-Counter merge: {:.0} ns/op ({:.0} ops/sec)", ns_per, 1e9 / ns_per);
+    println!(
+        "G-Counter merge: {:.0} ns/op ({:.0} ops/sec)",
+        ns_per,
+        1e9 / ns_per
+    );
 
     // OR-Set merge
     let mut a = ConstraintORSet::new();
-    for i in 0..100 { a.add(&format!("c{}", i), "node-a"); }
+    for i in 0..100 {
+        a.add(&format!("c{}", i), "node-a");
+    }
     let mut b = ConstraintORSet::new();
-    for i in 50..150 { b.add(&format!("c{}", i), "node-b"); }
+    for i in 50..150 {
+        b.add(&format!("c{}", i), "node-b");
+    }
 
     let start = std::time::Instant::now();
     for _ in 0..iterations {
@@ -257,14 +300,22 @@ fn run_bench() {
     }
     let elapsed = start.elapsed();
     let ns_per = elapsed.as_nanos() as f64 / iterations as f64;
-    println!("OR-Set merge (100+150 elements): {:.0} ns/op ({:.0} ops/sec)", ns_per, 1e9 / ns_per);
+    println!(
+        "OR-Set merge (100+150 elements): {:.0} ns/op ({:.0} ops/sec)",
+        ns_per,
+        1e9 / ns_per
+    );
 
     // Full state merge
     let mut a = ConstraintState::new("node-a");
-    for i in 0..50 { a.add_constraint(&format!("c{}", i)); }
+    for i in 0..50 {
+        a.add_constraint(&format!("c{}", i));
+    }
     a.record_satisfied(10000);
     let mut b = ConstraintState::new("node-b");
-    for i in 25..75 { b.add_constraint(&format!("c{}", i)); }
+    for i in 25..75 {
+        b.add_constraint(&format!("c{}", i));
+    }
     b.record_satisfied(5000);
 
     let start = std::time::Instant::now();
@@ -275,11 +326,17 @@ fn run_bench() {
     }
     let elapsed = start.elapsed();
     let ns_per = elapsed.as_nanos() as f64 / iterations as f64;
-    println!("Full state merge (50+50 constraints): {:.0} ns/op ({:.0} ops/sec)", ns_per, 1e9 / ns_per);
+    println!(
+        "Full state merge (50+50 constraints): {:.0} ns/op ({:.0} ops/sec)",
+        ns_per,
+        1e9 / ns_per
+    );
 
     // Vector clock compare
     let mut vc_a = VectorClock::new();
-    for n in &["a", "b", "c", "d", "e"] { vc_a.increment(n); }
+    for n in &["a", "b", "c", "d", "e"] {
+        vc_a.increment(n);
+    }
     let mut vc_b = vc_a.clone();
     vc_b.increment("f");
 
@@ -289,12 +346,16 @@ fn run_bench() {
     }
     let elapsed = start.elapsed();
     let ns_per = elapsed.as_nanos() as f64 / iterations as f64;
-    println!("Vector clock compare (6 nodes): {:.0} ns/op ({:.0} ops/sec)", ns_per, 1e9 / ns_per);
+    println!(
+        "Vector clock compare (6 nodes): {:.0} ns/op ({:.0} ops/sec)",
+        ns_per,
+        1e9 / ns_per
+    );
 
     // Delta generation
     let mut tracker = DeltaTracker::new();
     tracker.generate("a", 100, 5, (0, 0), &[], &[]); // warm up
-    
+
     let start = std::time::Instant::now();
     for i in 0..iterations {
         let val = (i % 100) as u64;
@@ -302,5 +363,9 @@ fn run_bench() {
     }
     let elapsed = start.elapsed();
     let ns_per = elapsed.as_nanos() as f64 / iterations as f64;
-    println!("Delta generation: {:.0} ns/op ({:.0} ops/sec)", ns_per, 1e9 / ns_per);
+    println!(
+        "Delta generation: {:.0} ns/op ({:.0} ops/sec)",
+        ns_per,
+        1e9 / ns_per
+    );
 }

@@ -86,8 +86,12 @@ impl VectorClock {
         for node in &all_nodes {
             let s = self.clock.get(*node).copied().unwrap_or(0);
             let o = other.clock.get(*node).copied().unwrap_or(0);
-            if s < o { self_less = true; }
-            if s > o { other_less = true; }
+            if s < o {
+                self_less = true;
+            }
+            if s > o {
+                other_less = true;
+            }
         }
 
         match (self_less, other_less) {
@@ -100,7 +104,10 @@ impl VectorClock {
 
     /// Is this clock happened-before or equal to other?
     pub fn happened_before_or_equal(&self, other: &Self) -> bool {
-        matches!(self.compare(other), CausalOrder::Before | CausalOrder::Equal)
+        matches!(
+            self.compare(other),
+            CausalOrder::Before | CausalOrder::Equal
+        )
     }
 
     /// Is this clock concurrent with other?
@@ -140,7 +147,9 @@ impl fmt::Display for VectorClock {
         entries.sort_by_key(|(k, _)| *k);
         write!(f, "VC{{")?;
         for (i, (node, time)) in entries.iter().enumerate() {
-            if i > 0 { write!(f, ", ")?; }
+            if i > 0 {
+                write!(f, ", ")?;
+            }
             write!(f, "{}:{}", node, time)?;
         }
         write!(f, "}}")

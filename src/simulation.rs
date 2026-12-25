@@ -8,7 +8,7 @@
 //!
 //! All random seeds are deterministic — same seed, same simulation.
 
-use crate::gossip::{GossipNode, GossipMessage, GossipResult};
+use crate::gossip::{GossipMessage, GossipNode, GossipResult};
 use crate::state::ConstraintState;
 use std::collections::HashMap;
 
@@ -46,9 +46,13 @@ impl SimRng {
 
     /// Pick a random peer index (not self).
     pub fn random_peer(&mut self, self_idx: usize, total: usize) -> usize {
-        if total <= 1 { return 0; }
+        if total <= 1 {
+            return 0;
+        }
         let mut peer = (self.next_u64() as usize) % (total - 1);
-        if peer >= self_idx { peer += 1; }
+        if peer >= self_idx {
+            peer += 1;
+        }
         peer
     }
 }
@@ -184,8 +188,12 @@ impl Simulation {
 
     /// Check if all nodes have converged to the same state.
     pub fn is_converged(&self) -> bool {
-        if self.nodes.len() <= 1 { return true; }
-        let hashes: Vec<_> = self.nodes.iter()
+        if self.nodes.len() <= 1 {
+            return true;
+        }
+        let hashes: Vec<_> = self
+            .nodes
+            .iter()
             .map(|n| crate::merkle::StateHash::from_state(&n.state))
             .collect();
         let first = hashes[0];
@@ -198,11 +206,13 @@ impl Simulation {
         for node in &self.nodes {
             lines.push(format!("  {}", node));
         }
-        lines.push(format!("Stats: {} sent, {} dropped, {} delivered, {} state changes",
+        lines.push(format!(
+            "Stats: {} sent, {} dropped, {} delivered, {} state changes",
             self.stats.total_messages_sent,
             self.stats.messages_dropped,
             self.stats.messages_delivered,
-            self.stats.state_changes));
+            self.stats.state_changes
+        ));
         lines.push(format!("Converged: {}", self.is_converged()));
         lines.join("\n")
     }
@@ -234,11 +244,17 @@ mod tests {
         let mut dropped = 0;
         let trials = 10000;
         for _ in 0..trials {
-            if rng.should_drop(0.5) { dropped += 1; }
+            if rng.should_drop(0.5) {
+                dropped += 1;
+            }
         }
         // Should be roughly 50% ± 2%
         let rate = dropped as f64 / trials as f64;
-        assert!(rate > 0.47 && rate < 0.53, "Loss rate was {:.3}, expected ~0.5", rate);
+        assert!(
+            rate > 0.47 && rate < 0.53,
+            "Loss rate was {:.3}, expected ~0.5",
+            rate
+        );
     }
 
     #[test]
@@ -261,7 +277,10 @@ mod tests {
         }
 
         let converged = sim.run_until_converged(50);
-        assert!(converged.is_some(), "5 nodes should converge within 50 rounds");
+        assert!(
+            converged.is_some(),
+            "5 nodes should converge within 50 rounds"
+        );
         for node in &sim.nodes {
             assert_eq!(node.state.active_constraint_count(), 5);
         }
