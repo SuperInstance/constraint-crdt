@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn test_display() {
-        let mut s = ConstraintState::new("test");
+        let s = ConstraintState::new("test");
         let h = StateHash::from_state(&s);
         let display = format!("{}", h);
         assert!(display.contains("…"));

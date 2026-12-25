@@ -112,6 +112,16 @@ impl fmt::Display for ConstraintState {
     }
 }
 
+impl PartialEq for ConstraintState {
+    fn eq(&self, other: &Self) -> bool {
+        // CRDT semantics: equality is about the data, not the node_id
+        self.constraints == other.constraints
+            && self.metrics == other.metrics
+            && self.position == other.position
+            && self.version == other.version
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,15 +223,5 @@ mod tests {
         let json = s.to_json();
         assert!(json.contains("test"));
         assert!(json.contains("c1"));
-    }
-}
-
-impl PartialEq for ConstraintState {
-    fn eq(&self, other: &Self) -> bool {
-        // CRDT semantics: equality is about the data, not the node_id
-        self.constraints == other.constraints
-            && self.metrics == other.metrics
-            && self.position == other.position
-            && self.version == other.version
     }
 }

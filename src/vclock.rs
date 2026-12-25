@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// A vector clock for causal ordering across fleet nodes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VectorClock {
     /// Per-node logical timestamps
     clock: HashMap<String, u64>,
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn test_merge_takes_max() {
         let mut a = VectorClock::from_node("x", 5);
-        let mut b = VectorClock::from_node("x", 10);
+        let b = VectorClock::from_node("x", 10);
         a.merge(&b);
         assert_eq!(a.get("x"), 10);
     }

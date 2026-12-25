@@ -8,9 +8,7 @@
 //!
 //! All random seeds are deterministic — same seed, same simulation.
 
-use crate::gossip::{GossipMessage, GossipNode, GossipResult};
-use crate::state::ConstraintState;
-use std::collections::HashMap;
+use crate::gossip::GossipNode;
 
 /// Simulation seed for deterministic randomness.
 pub struct SimRng {
@@ -57,14 +55,6 @@ impl SimRng {
     }
 }
 
-/// A delayed message in the network.
-#[derive(Debug, Clone)]
-struct InFlightMessage {
-    from: usize,
-    message: GossipMessage,
-    deliver_at_round: u64,
-}
-
 /// The simulation environment.
 pub struct Simulation {
     /// Nodes in the simulation.
@@ -73,8 +63,6 @@ pub struct Simulation {
     rng: SimRng,
     /// Message loss rate (0.0 = no loss, 1.0 = all lost).
     pub loss_rate: f64,
-    /// Messages in flight (delayed delivery).
-    in_flight: Vec<InFlightMessage>,
     /// Current simulation round.
     round: u64,
     /// Statistics.
@@ -102,7 +90,6 @@ impl Simulation {
             nodes,
             rng: SimRng::new(seed),
             loss_rate: 0.0,
-            in_flight: Vec::new(),
             round: 0,
             stats: SimStats::default(),
         }

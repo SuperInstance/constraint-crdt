@@ -11,11 +11,8 @@
 //! position in a mathematical lattice, not by network topology.
 
 use crate::eisenstein::eisenstein_norm;
-use crate::gossip::{GossipMessage, GossipNode};
-use crate::merge::Merge;
-use crate::merkle::StateHash;
+use crate::gossip::GossipNode;
 use crate::simulation::SimRng;
-use crate::state::ConstraintState;
 
 /// A node with an Eisenstein lattice position.
 #[derive(Debug, Clone)]

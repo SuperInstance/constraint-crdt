@@ -43,7 +43,7 @@ impl BloomCRDT {
         let expected_items = expected_items.max(1);
         let m = optimal_m(expected_items, fp_rate.clamp(1e-12, 1.0)).max(1);
         let k = optimal_k(m, expected_items).max(1);
-        let words = (m + 63) / 64;
+        let words = m.div_ceil(64);
         Self {
             bits: vec![0u64; words],
             k,
@@ -56,7 +56,7 @@ impl BloomCRDT {
     /// which answers "present" to everything.
     pub fn with_params(m: usize, k: usize) -> Self {
         let k = if m == 0 { 0 } else { k };
-        let words = (m + 63) / 64;
+        let words = m.div_ceil(64);
         Self {
             bits: vec![0u64; words],
             k,

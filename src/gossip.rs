@@ -104,7 +104,7 @@ impl GossipNode {
             GossipMessage::Ping {
                 node,
                 state_hash,
-                clock,
+                clock: _,
             } => {
                 self.peer_hashes.insert(node.clone(), *state_hash);
                 let my_hash = self.state_hash();

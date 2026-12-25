@@ -35,6 +35,12 @@ pub struct ConstraintORSet {
     seq: HashMap<String, u64>,
 }
 
+impl Default for ConstraintORSet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ConstraintORSet {
     pub fn new() -> Self {
         Self {
@@ -52,7 +58,7 @@ impl ConstraintORSet {
 
         self.elements
             .entry(constraint_id.to_string())
-            .or_insert_with(HashSet::new)
+            .or_default()
             .insert(tag);
     }
 
@@ -103,10 +109,7 @@ impl Merge for ConstraintORSet {
     fn merge(&mut self, other: &Self) {
         // Merge elements (union of tags per constraint)
         for (constraint, tags) in &other.elements {
-            let entry = self
-                .elements
-                .entry(constraint.clone())
-                .or_insert_with(HashSet::new);
+            let entry = self.elements.entry(constraint.clone()).or_default();
             entry.extend(tags.iter().cloned());
         }
 

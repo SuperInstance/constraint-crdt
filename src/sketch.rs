@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn test_accuracy() {
         let mut sketch = SketchCRDT::new(0.001, 0.01);
-        let n = 100_000;
+        let _n = 100_000;
 
         // Record 100 items with varying frequencies
         for i in 0..100 {

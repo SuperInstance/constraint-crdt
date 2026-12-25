@@ -101,11 +101,13 @@ impl ConstraintDelta {
     }
 }
 
+/// (last_satisfied, last_violations, last_seq, last_position)
+type NodeSnapshot = (u64, u64, u64, Option<(i32, i32)>);
+
 /// Tracks the last known state per node for delta generation.
 #[derive(Debug, Clone, Default)]
 pub struct DeltaTracker {
-    /// Per-node: (last_satisfied, last_violations, last_seq, last_position)
-    node_state: std::collections::HashMap<String, (u64, u64, u64, Option<(i32, i32)>)>,
+    node_state: std::collections::HashMap<String, NodeSnapshot>,
 }
 
 impl DeltaTracker {

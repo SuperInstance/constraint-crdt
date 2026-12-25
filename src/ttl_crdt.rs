@@ -13,10 +13,7 @@
 //! 3. TTL lifespan parameters → DecayCounter (time-decay CRDT)
 //! 4. TTL bloom hashes → BloomCRDT (compressed membership sync)
 
-use crate::bloom::BloomCRDT;
-use crate::decay::DecayCounter;
 use crate::merge::Merge;
-use crate::sketch::SketchCRDT;
 use crate::state::ConstraintState;
 use crate::vclock::VectorClock;
 use std::time::{SystemTime, UNIX_EPOCH};

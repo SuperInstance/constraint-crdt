@@ -25,6 +25,12 @@ pub struct PNCounter {
     n: HashMap<String, u64>,
 }
 
+impl Default for PNCounter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PNCounter {
     pub fn new() -> Self {
         Self {

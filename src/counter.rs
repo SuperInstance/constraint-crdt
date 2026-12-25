@@ -23,6 +23,12 @@ pub struct ConstraintGCounter {
     violations: HashMap<String, u64>,
 }
 
+impl Default for ConstraintGCounter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ConstraintGCounter {
     pub fn new() -> Self {
         Self {

@@ -4,7 +4,6 @@
 //! Reads rooms, writes tiles, merges constraint state across fleet.
 
 use crate::delta::ConstraintDelta;
-use crate::state::ConstraintState;
 use crate::tile::FleetTile;
 
 /// PLATO server client for constraint CRDT operations.

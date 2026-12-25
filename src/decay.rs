@@ -13,7 +13,6 @@
 use crate::merge::Merge;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fmt;
 
 /// A time-decaying counter. Each event decays exponentially.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -196,7 +195,6 @@ impl PartialEq for DecayConstraintState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::merge::laws;
 
     const NS_PER_SEC: u64 = 1_000_000_000;
 
