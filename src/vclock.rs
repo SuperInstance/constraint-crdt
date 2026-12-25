@@ -13,10 +13,17 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// A vector clock for causal ordering across fleet nodes.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VectorClock {
     /// Per-node logical timestamps
     clock: HashMap<String, u64>,
+}
+
+/// A missing node and a node at zero are the same clock.
+impl PartialEq for VectorClock {
+    fn eq(&self, other: &Self) -> bool {
+        self.compare(other) == CausalOrder::Equal
+    }
 }
 
 /// The causal relationship between two vector clocks.
@@ -108,7 +115,7 @@ impl VectorClock {
 
     /// Total logical time (sum of all counters).
     pub fn total_time(&self) -> u64 {
-        self.clock.values().sum()
+        self.clock.values().fold(0, |a, &b| a.saturating_add(b))
     }
 
     /// All nodes tracked.

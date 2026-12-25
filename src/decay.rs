@@ -7,8 +7,8 @@
 //! Uses exponential decay: weight = e^(-λ * age)
 //! The decay parameter λ controls how fast old data becomes irrelevant.
 //!
-//! Novel: the decay IS a semilattice operation (monotone decreasing),
-//! so time-decay CRDTs still satisfy C/A/I laws.
+//! Merge keeps, per node, the accumulator with the latest time, so it satisfies
+//! the C/A/I laws as long as each node name is written by one replica only.
 
 use crate::merge::Merge;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,12 @@ pub struct DecayCounter {
 
 impl DecayCounter {
     pub fn new(half_life_secs: f64) -> Self {
+        // A NaN half-life means no decay; zero or less means all but instant.
+        let half_life_secs = if half_life_secs.is_nan() {
+            f64::INFINITY
+        } else {
+            half_life_secs.max(f64::MIN_POSITIVE)
+        };
         // λ = ln(2) / half_life
         let lambda = 2.0_f64.ln() / half_life_secs;
         Self {
@@ -38,18 +44,25 @@ impl DecayCounter {
     }
 
     /// Record an event from a node at a given time.
+    ///
+    /// Negative and non-finite values are ignored. An event older than the
+    /// node's latest one is added after decaying it to that time.
     pub fn record(&mut self, node: &str, value: f64, time_ns: u64) {
+        if !value.is_finite() || value < 0.0 {
+            return;
+        }
+        let lambda = self.lambda;
+        let decay = |ns: u64| (-lambda * (ns as f64 / 1e9)).exp();
         let entry = self.accumulators.entry(node.to_string()).or_insert((0.0, 0));
-        
-        // Decay existing value to current time
-        let elapsed_ns = time_ns.saturating_sub(entry.1);
-        let elapsed_secs = elapsed_ns as f64 / 1e9;
-        entry.0 *= (-self.lambda * elapsed_secs).exp();
-        
-        // Add new value
-        entry.0 += value;
-        entry.1 = time_ns;
-        
+
+        if time_ns >= entry.1 {
+            entry.0 = entry.0 * decay(time_ns - entry.1) + value;
+            entry.1 = time_ns;
+        } else {
+            // The clock must not move back, or a merge would drop this event.
+            entry.0 += value * decay(entry.1 - time_ns);
+        }
+
         self.recompute_total();
     }
 
@@ -111,7 +124,7 @@ impl Merge for DecayCounter {
 
 impl PartialEq for DecayCounter {
     fn eq(&self, other: &Self) -> bool {
-        (self.total - other.total).abs() < 0.001
+        self.lambda == other.lambda && self.accumulators == other.accumulators
     }
 }
 

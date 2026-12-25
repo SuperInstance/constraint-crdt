@@ -97,14 +97,16 @@ impl TtlCrdtConstraint {
 
     /// Check if alive, updating state if expired.
     pub fn is_alive(&mut self, load: f64, now_ns: u64) -> bool {
-        let elapsed = (now_ns - self.created_ns) as f64 / 1e9;
+        // A NaN load would make `remaining` NaN and the constraint immortal.
+        let load = if load.is_nan() { 1.0 } else { load.max(0.0) };
+        let elapsed = now_ns.saturating_sub(self.created_ns) as f64 / 1e9;
         let use_decay = 1.0 - (self.use_count as f64 + 1.0).log2() / 100.0;
         let use_decay = use_decay.max(0.1);
         let load_decay = 1.0 / (1.0 + (load - 1.0) * self.load_penalty);
         let remaining = self.base_lifespan * use_decay * load_decay - elapsed;
 
         match self.state {
-            TtlState::Active { .. } => {
+            TtlState::Active { satisfied, .. } => {
                 if remaining <= 0.0 {
                     let ctx = if load > 1.5 {
                         DeathContext::LoadKilled { load }
@@ -113,18 +115,14 @@ impl TtlCrdtConstraint {
                     } else {
                         DeathContext::TimeExpired
                     };
-                    let last = match &self.state {
-                        TtlState::Active { satisfied, .. } => *satisfied,
-                        _ => false,
-                    };
                     self.state = TtlState::Expired {
-                        last_value: last,
+                        last_value: satisfied,
                         since_secs: -remaining,
                         context: ctx,
                     };
                     false
                 } else {
-                    self.state = TtlState::Active { satisfied: false, remaining_secs: remaining };
+                    self.state = TtlState::Active { satisfied, remaining_secs: remaining };
                     true
                 }
             }
@@ -246,7 +244,7 @@ impl TtlCrdtNode {
         }
 
         // Recompute β₁
-        let active = self.constraints.iter().filter(|c| !c.is_expired()).count() as i64;
+        let active = self.active_count() as i64;
         let variables = 16i64; // 16 i32 lanes
         self.prev_betti = self.betti;
         self.betti = active - variables + 1; // C=1 (all connected)
@@ -294,7 +292,10 @@ impl TtlCrdtNode {
 
     /// Expired constraint count.
     pub fn expired_count(&self) -> usize {
-        self.constraints.iter().filter(|c| c.is_expired()).count()
+        self.constraints
+            .iter()
+            .filter(|c| !matches!(c.state, TtlState::Active { .. }))
+            .count()
     }
 
     /// Satisfaction rate.
@@ -304,8 +305,7 @@ impl TtlCrdtNode {
 
     /// Eisenstein norm of position.
     pub fn position_norm(&self) -> i64 {
-        let (a, b) = (self.position.0 as i64, self.position.1 as i64);
-        a * a - a * b + b * b
+        crate::eisenstein::eisenstein_norm(self.position)
     }
 }
 

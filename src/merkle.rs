@@ -18,31 +18,43 @@ impl StateHash {
     /// Hash a ConstraintState.
     pub fn from_state(state: &ConstraintState) -> Self {
         let mut hasher = FnvHasher::new();
-        // Hash constraints (sorted for determinism)
-        let mut constraints = state.constraints.active_constraints();
-        constraints.sort();
-        for c in &constraints {
-            hasher.update(c.as_bytes());
-        }
-        // Hash metrics
-        hasher.update(&state.metrics.total_satisfied().to_le_bytes());
-        hasher.update(&state.metrics.total_violations().to_le_bytes());
-        // Hash position
-        hasher.update(&state.position.position.0.to_le_bytes());
-        hasher.update(&state.position.position.1.to_le_bytes());
-        hasher.update(&state.position.norm.to_le_bytes());
-        // Hash version
-        hasher.update(&state.version.to_le_bytes());
+        // The whole mergeable state, so equal hashes mean nothing to sync.
+        // `node_id` is left out: it names the replica, not the data.
+        let out = &mut |bytes: &[u8]| hasher.update(bytes);
+        state.constraints.canonical(out);
+        state.metrics.canonical(out);
+        let p = &state.position;
+        out(&p.position.0.to_le_bytes());
+        out(&p.position.1.to_le_bytes());
+        out(&p.norm.to_le_bytes());
+        put_u64(out, p.timestamp);
+        put_str(out, &p.node);
+        put_u64(out, state.version);
         StateHash(hasher.finalize())
     }
 
     /// Hash a FleetTile.
     pub fn from_tile(tile: &FleetTile) -> Self {
         let mut hasher = FnvHasher::new();
-        hasher.update(tile.room.as_bytes());
-        hasher.update(tile.id.as_bytes());
-        hasher.update(&tile.content_hash.to_le_bytes());
-        hasher.update(&tile.updated_at.to_le_bytes());
+        let out = &mut |bytes: &[u8]| hasher.update(bytes);
+        put_str(out, &tile.room);
+        put_str(out, &tile.id);
+        put_u64(out, tile.content_hash);
+        put_u64(out, tile.updated_at);
+        put_str(out, &tile.author);
+        put_u64(out, tile.created_at);
+        put_u64(out, tile.tags.len() as u64);
+        for tag in &tile.tags {
+            put_str(out, tag);
+        }
+        tile.constraints.canonical(out);
+        tile.metrics.canonical(out);
+        if let Some(p) = &tile.position {
+            out(&p.position.0.to_le_bytes());
+            out(&p.position.1.to_le_bytes());
+            put_u64(out, p.timestamp);
+            put_str(out, &p.node);
+        }
         StateHash(hasher.finalize())
     }
 
@@ -52,8 +64,12 @@ impl StateHash {
         let mut nodes: Vec<_> = clock.nodes();
         nodes.sort();
         for node in &nodes {
-            hasher.update(node.as_bytes());
-            hasher.update(&clock.get(node).to_le_bytes());
+            // A zero entry is the same clock as a missing one.
+            if clock.get(node) > 0 {
+                let out = &mut |bytes: &[u8]| hasher.update(bytes);
+                put_str(out, node);
+                put_u64(out, clock.get(node));
+            }
         }
         StateHash(hasher.finalize())
     }
@@ -80,7 +96,26 @@ impl fmt::Display for StateHash {
     }
 }
 
-/// FNV-1a 256-bit hasher (non-cryptographic, deterministic).
+pub(crate) fn put_u64(out: &mut dyn FnMut(&[u8]), v: u64) {
+    out(&v.to_le_bytes());
+}
+
+pub(crate) fn put_str(out: &mut dyn FnMut(&[u8]), s: &str) {
+    put_u64(out, s.len() as u64);
+    out(s.as_bytes());
+}
+
+pub(crate) fn put_map(out: &mut dyn FnMut(&[u8]), map: &std::collections::HashMap<String, u64>) {
+    let mut entries: Vec<_> = map.iter().collect();
+    entries.sort();
+    put_u64(out, entries.len() as u64);
+    for (k, v) in entries {
+        put_str(out, k);
+        put_u64(out, *v);
+    }
+}
+
+/// Four 64-bit FNV-1a-style lanes (non-cryptographic, deterministic).
 struct FnvHasher {
     state: [u64; 4],
 }
@@ -125,6 +160,7 @@ impl FnvHasher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::merge::Merge;
 
     #[test]
     fn test_state_hash_deterministic() {
@@ -147,18 +183,18 @@ mod tests {
 
     #[test]
     fn test_state_hash_order_independent() {
-        let mut a = ConstraintState::new("a");
-        a.add_constraint("c2");
-        a.add_constraint("c1");
+        let mut base = ConstraintState::new("a");
+        base.add_constraint("c2");
+        let mut a = base.clone();
         a.record_satisfied(100);
-
         let mut b = ConstraintState::new("b");
-        b.add_constraint("c1");
-        b.add_constraint("c2");
-        b.record_satisfied(100);
+        b.record_satisfied(7);
 
-        // Same constraints, same metrics, same position → same hash
-        assert_eq!(StateHash::from_state(&a), StateHash::from_state(&b));
+        // Same data reached in either order → same hash
+        assert_eq!(
+            StateHash::from_state(&a.merged(&b)),
+            StateHash::from_state(&b.merged(&a))
+        );
     }
 
     #[test]

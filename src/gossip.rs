@@ -148,14 +148,15 @@ impl GossipNode {
                 }
             }
 
-            GossipMessage::Delta { node, delta: _, clock } => {
+            // Deltas are not applied to the state yet; only the clock is.
+            GossipMessage::Delta { node: _, delta: _, clock } => {
                 self.clock.merge(clock);
                 GossipResult {
                     responses: vec![GossipMessage::Ack {
                         node: self.node_id.clone(),
                         clock: self.clock.clone(),
                     }],
-                    state_changed: true,
+                    state_changed: false,
                     converged: false,
                 }
             }

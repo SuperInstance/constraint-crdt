@@ -8,6 +8,7 @@
 //! the constraint stays — safe default for safety-critical systems.
 
 use crate::merge::Merge;
+use crate::merkle::{put_map, put_str, put_u64};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -118,18 +119,51 @@ impl Merge for ConstraintORSet {
             *entry = (*entry).max(*seq);
         }
 
-        // Remove elements whose tags are ALL tombstoned (add-wins)
+        // Drop tombstoned tags, then constraints with no live tag (add-wins).
+        // A dead tag left behind would come back to life once
+        // `gc_tombstones` forgot that it was removed.
+        let tombstones = &self.tombstones;
         self.elements.retain(|_, tags| {
-            tags.iter().any(|tag| !self.tombstones.contains(tag))
+            tags.retain(|tag| !tombstones.contains(tag));
+            !tags.is_empty()
         });
     }
 }
 
+/// Equality of the whole CRDT state, not only of the active constraint names:
+/// two sets with the same names but different tags or tombstones can merge
+/// differently.
 impl PartialEq for ConstraintORSet {
     fn eq(&self, other: &Self) -> bool {
-        let self_keys: HashSet<_> = self.elements.keys().collect();
-        let other_keys: HashSet<_> = other.elements.keys().collect();
-        self_keys == other_keys
+        self.elements == other.elements
+            && self.tombstones == other.tombstones
+            && self.seq == other.seq
+    }
+}
+
+impl ConstraintORSet {
+    /// Feed the whole state to `out` in a canonical order, length-prefixed.
+    pub(crate) fn canonical(&self, out: &mut dyn FnMut(&[u8])) {
+        let mut tags: Vec<(&str, &Tag)> = self
+            .elements
+            .iter()
+            .flat_map(|(id, t)| t.iter().map(move |t| (id.as_str(), t)))
+            .collect();
+        tags.sort();
+        put_u64(out, tags.len() as u64);
+        for (id, (node, seq)) in tags {
+            put_str(out, id);
+            put_str(out, node);
+            put_u64(out, *seq);
+        }
+        let mut dead: Vec<&Tag> = self.tombstones.iter().collect();
+        dead.sort();
+        put_u64(out, dead.len() as u64);
+        for (node, seq) in dead {
+            put_str(out, node);
+            put_u64(out, *seq);
+        }
+        put_map(out, &self.seq);
     }
 }
 

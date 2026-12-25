@@ -1,16 +1,12 @@
 //! # Novel Experiment 4: Count-Min Sketch CRDT
 //!
 //! Approximate frequency counting for constraint violations.
-//! Instead of tracking exact counts per constraint (O(n) space), use
-//! a fixed-size 2D array (O(k*w) space) with probabilistic guarantees.
+//! Instead of tracking exact counts per constraint (O(n) space), use a
+//! fixed-size 2D array of counters.
 //!
-//! Why this matters: a fleet node tracking 1M unique constraint IDs
-//! needs ~4MB for exact counting but ~12KB for a sketch with <1% error.
-//! That's 300x compression — and the sketch IS a CRDT (element-wise max).
-//!
-//! Novel: connects to our constraint theory via the observation that
-//! "approximately satisfied" with error bounds is sufficient for
-//! fleet coordination — exact counts are overkill.
+//! One replica never underestimates what it recorded. An estimate can be too
+//! high by about `epsilon` times the total count. Merge is element-wise max,
+//! which is a CRDT join but does not add counts from different replicas.
 
 use crate::merge::Merge;
 use serde::{Deserialize, Serialize};
@@ -20,7 +16,8 @@ use std::fmt;
 ///
 /// Properties:
 /// - Merge: element-wise max (semilattice)
-/// - Overestimate: never underestimates (zero false negatives)
+/// - One replica never underestimates what it recorded
+/// - Merge takes the max of replicas, not their sum
 /// - Error bound: ε with probability ≥ 1-δ
 /// - Space: O(1/ε * ln(1/δ)) regardless of item count
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -42,16 +39,14 @@ impl SketchCRDT {
     pub fn new(epsilon: f64, delta: f64) -> Self {
         let w = ((1.0 / epsilon) * std::f64::consts::E).ceil() as usize;
         let d = (1.0 / delta).ln().ceil() as usize;
-        Self {
-            counters: vec![vec![0u64; w]; d],
-            d,
-            w,
-            total: 0,
-        }
+        Self::with_dims(d, w)
     }
 
     /// Create with specific dimensions.
+    /// A sketch with no rows or no columns is saturated: every estimate is
+    /// `u64::MAX`.
     pub fn with_dims(d: usize, w: usize) -> Self {
+        let (d, w) = if d == 0 || w == 0 { (0, 0) } else { (d, w) };
         Self {
             counters: vec![vec![0u64; w]; d],
             d,
@@ -64,9 +59,9 @@ impl SketchCRDT {
     pub fn record(&mut self, item: &str, count: u64) {
         for row in 0..self.d {
             let col = self.hash(row, item);
-            self.counters[row][col] += count;
+            self.counters[row][col] = self.counters[row][col].saturating_add(count);
         }
-        self.total += count;
+        self.total = self.total.saturating_add(count);
     }
 
     /// Estimate the count of an item.
@@ -104,16 +99,25 @@ impl SketchCRDT {
             h ^= b as u64;
             h = h.wrapping_mul(0x100000001b3);
         }
-        (h as usize) % self.w
+        (h % self.w as u64) as usize
     }
 }
 
 impl Merge for SketchCRDT {
     fn merge(&mut self, other: &Self) {
-        // Element-wise max — the semilattice join for sketches
-        for row in 0..self.d.min(other.d) {
-            for col in 0..self.w.min(other.w) {
-                self.counters[row][col] = self.counters[row][col].max(other.counters[row][col]);
+        // Element-wise max — the semilattice join for sketches.
+        // It does not add: if two replicas counted different events for one
+        // item, the merged estimate covers the larger count, not the sum.
+        // Sketches of different shape cannot be combined cell by cell, so the
+        // join is the saturated sketch, which still never underestimates.
+        if self.d != other.d || self.w != other.w {
+            self.d = 0;
+            self.w = 0;
+            self.counters.clear();
+        }
+        for (mine, theirs) in self.counters.iter_mut().zip(&other.counters) {
+            for (a, b) in mine.iter_mut().zip(theirs) {
+                *a = (*a).max(*b);
             }
         }
         self.total = self.total.max(other.total);

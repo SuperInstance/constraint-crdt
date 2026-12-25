@@ -19,7 +19,9 @@ pub struct SimRng {
 
 impl SimRng {
     pub fn new(seed: u64) -> Self {
-        Self { state: seed }
+        // xorshift never leaves zero, so give seed 0 another state.
+        let state = if seed == 0 { 0x9e3779b97f4a7c15 } else { seed };
+        Self { state }
     }
 
     /// xorshift64 — fast, deterministic, good enough for simulation.
@@ -162,15 +164,9 @@ impl Simulation {
             self.step();
 
             // Check convergence: all nodes have the same state hash
-            if self.nodes.len() > 1 {
-                let hashes: Vec<_> = self.nodes.iter()
-                    .map(|n| crate::merkle::StateHash::from_state(&n.state))
-                    .collect();
-                let first = hashes[0];
-                if hashes.iter().all(|h| *h == first) {
-                    self.stats.convergence_rounds.push(self.round);
-                    return Some(self.round);
-                }
+            if self.is_converged() {
+                self.stats.convergence_rounds.push(self.round);
+                return Some(self.round);
             }
         }
         None

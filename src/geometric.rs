@@ -193,6 +193,9 @@ fn geometric_peer_selection(
         .map(|i| (i, self_node.distance_to(&nodes[i])))
         .collect();
     peers.sort_by_key(|(_, d)| *d);
+    if peers.is_empty() {
+        return self_idx;
+    }
 
     // Expanding radius: in early rounds, prefer close peers
     // Over time, expand to distant peers

@@ -30,11 +30,14 @@ pub struct ConstraintState {
 
 impl ConstraintState {
     pub fn new(node_id: &str) -> Self {
+        // Not a write yet: timestamp 0 and no author, the same on every node.
+        let mut position = EisensteinRegister::new((0, 0), "");
+        position.timestamp = 0;
         Self {
             node_id: node_id.to_string(),
             constraints: ConstraintORSet::new(),
             metrics: ConstraintGCounter::new(),
-            position: EisensteinRegister::new((0, 0), node_id),
+            position,
             version: 0,
         }
     }

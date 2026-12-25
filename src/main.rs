@@ -29,8 +29,8 @@ fn main() {
 }
 
 fn print_help() {
-    println!(r#"constraint-crdt CLI v0.2.0
-
+    println!("constraint-crdt CLI v{}", env!("CARGO_PKG_VERSION"));
+    println!(r#"
 USAGE:
   constraint-crdt <command>
 

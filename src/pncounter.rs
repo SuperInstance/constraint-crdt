@@ -17,7 +17,7 @@ use std::fmt;
 ///
 /// Internally maintains two G-Counters (positive and negative).
 /// Value = positive - negative per node, summed across nodes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PNCounter {
     /// Per-node positive counts
     p: HashMap<String, u64>,
@@ -35,36 +35,37 @@ impl PNCounter {
 
     /// Increment by amount for a node
     pub fn increment(&mut self, node: &str, amount: u64) {
-        *self.p.entry(node.to_string()).or_insert(0) += amount;
+        let v = self.p.entry(node.to_string()).or_insert(0);
+        *v = v.saturating_add(amount);
     }
 
     /// Decrement by amount for a node
     pub fn decrement(&mut self, node: &str, amount: u64) {
-        *self.n.entry(node.to_string()).or_insert(0) += amount;
+        let v = self.n.entry(node.to_string()).or_insert(0);
+        *v = v.saturating_add(amount);
     }
 
-    /// Current net value (positive - negative, summed across nodes)
+    /// Current net value (positive - negative, summed across nodes).
+    /// Saturates at the ends of `i64`.
     pub fn value(&self) -> i64 {
-        let pos: u64 = self.p.values().sum();
-        let neg: u64 = self.n.values().sum();
-        pos as i64 - neg as i64
+        clamp_i64(self.total_positive() as i128 - self.total_negative() as i128)
     }
 
     /// Total positive count
     pub fn total_positive(&self) -> u64 {
-        self.p.values().sum()
+        self.p.values().fold(0, |a, &b| a.saturating_add(b))
     }
 
     /// Total negative count
     pub fn total_negative(&self) -> u64 {
-        self.n.values().sum()
+        self.n.values().fold(0, |a, &b| a.saturating_add(b))
     }
 
     /// Get a node's net contribution
     pub fn node_value(&self, node: &str) -> i64 {
         let pos = self.p.get(node).copied().unwrap_or(0);
         let neg = self.n.get(node).copied().unwrap_or(0);
-        pos as i64 - neg as i64
+        clamp_i64(pos as i128 - neg as i128)
     }
 
     /// Number of nodes contributing
@@ -91,10 +92,8 @@ impl Merge for PNCounter {
     }
 }
 
-impl PartialEq for PNCounter {
-    fn eq(&self, other: &Self) -> bool {
-        self.value() == other.value()
-    }
+fn clamp_i64(v: i128) -> i64 {
+    v.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
 impl fmt::Display for PNCounter {
