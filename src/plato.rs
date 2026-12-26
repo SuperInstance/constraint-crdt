@@ -3,9 +3,8 @@
 //! Merge constraint CRDTs directly with the PLATO tile server.
 //! Reads rooms, writes tiles, merges constraint state across fleet.
 
-use crate::tile::FleetTile;
-use crate::state::ConstraintState;
 use crate::delta::ConstraintDelta;
+use crate::tile::FleetTile;
 
 /// PLATO server client for constraint CRDT operations.
 pub struct PlatoClient {
@@ -44,7 +43,9 @@ impl PlatoClient {
             Some(p) => format!("{}/rooms?prefix={}", self.base_url, p),
             None => format!("{}/rooms", self.base_url),
         };
-        let resp = self.client.get(&url)
+        let resp = self
+            .client
+            .get(&url)
             .send()
             .map_err(|e| format!("HTTP error: {}", e))?;
 
@@ -59,7 +60,9 @@ impl PlatoClient {
     /// Get room data.
     pub fn get_room(&self, room_id: &str) -> Result<PlatoRoom, String> {
         let url = format!("{}/room/{}", self.base_url, room_id);
-        let resp = self.client.get(&url)
+        let resp = self
+            .client
+            .get(&url)
             .send()
             .map_err(|e| format!("HTTP error: {}", e))?;
 
@@ -76,7 +79,9 @@ impl PlatoClient {
         let url = format!("{}/room/{}/tile", self.base_url, room_id);
         let body = tile.to_json();
 
-        let resp = self.client.post(&url)
+        let resp = self
+            .client
+            .post(&url)
             .header("Content-Type", "application/json")
             .body(body)
             .send()
@@ -94,7 +99,9 @@ impl PlatoClient {
         let url = format!("{}/room/{}/delta", self.base_url, room_id);
         let body = serde_json::to_vec(delta).unwrap_or_default();
 
-        let resp = self.client.post(&url)
+        let resp = self
+            .client
+            .post(&url)
             .header("Content-Type", "application/json")
             .body(body)
             .send()
@@ -110,7 +117,11 @@ impl PlatoClient {
     /// Health check — returns true if PLATO is reachable.
     pub fn is_healthy(&self) -> bool {
         let url = format!("{}/rooms", self.base_url);
-        self.client.get(&url).send().map(|r| r.status().is_success()).unwrap_or(false)
+        self.client
+            .get(&url)
+            .send()
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
     }
 
     /// Get base URL

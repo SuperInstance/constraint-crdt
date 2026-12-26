@@ -13,14 +13,17 @@ pub type E12 = (i32, i32);
 
 /// Compute Eisenstein norm
 pub fn eisenstein_norm(e: E12) -> i64 {
-    let (a, b) = (e.0 as i64, e.1 as i64);
-    a * a - a * b + b * b
+    let (a, b) = (e.0 as i128, e.1 as i128);
+    // Saturates: the norm of the largest coordinates does not fit in i64.
+    (a * a - a * b + b * b).min(i64::MAX as i128) as i64
 }
 
 /// A Last-Writer-Wins register for Eisenstein positions.
 ///
 /// Merge policy: the position with LOWER norm wins (closer to origin =
-/// more constrained). Ties broken by timestamp.
+/// more constrained). Ties broken by timestamp, then position and node name.
+/// A later local `update` to a larger norm is therefore undone by a merge
+/// with any replica that still holds the smaller one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EisensteinRegister {
     /// Current position on the Eisenstein lattice
@@ -46,7 +49,7 @@ impl EisensteinRegister {
         }
     }
 
-    /// Update position (only if new norm ≤ current norm, or forced)
+    /// Overwrite the local position (any norm).
     pub fn update(&mut self, position: E12, node: &str) {
         let new_norm = eisenstein_norm(position);
         self.position = position;
@@ -61,7 +64,8 @@ impl EisensteinRegister {
     /// Hex distance from origin: max(|a|, |b|, |a-b|)
     pub fn hex_distance(&self) -> i32 {
         let (a, b) = self.position;
-        a.abs().max(b.abs()).max((a - b).abs())
+        let (a, b) = (a as i64, b as i64);
+        a.abs().max(b.abs()).max((a - b).abs()).min(i32::MAX as i64) as i32
     }
 
     /// Serialize to JSON string
@@ -77,15 +81,11 @@ impl EisensteinRegister {
 
 impl Merge for EisensteinRegister {
     fn merge(&mut self, other: &Self) {
-        // Lower norm wins (closer to origin = more constrained)
-        // Ties: higher timestamp wins (more recent)
-        let self_wins = match self.norm.cmp(&other.norm) {
-            std::cmp::Ordering::Less => true,  // self is more constrained
-            std::cmp::Ordering::Greater => false, // other is more constrained
-            std::cmp::Ordering::Equal => self.timestamp >= other.timestamp,
-        };
-
-        if !self_wins {
+        // A register that was never written (timestamp 0) loses to any write.
+        // Then lower norm wins (closer to origin = more constrained), then the
+        // later timestamp. Position and node name settle exact ties, so both
+        // sides pick the same winner.
+        if other.rank() < self.rank() {
             self.position = other.position;
             self.norm = other.norm;
             self.timestamp = other.timestamp;
@@ -94,10 +94,26 @@ impl Merge for EisensteinRegister {
     }
 }
 
+impl EisensteinRegister {
+    /// Smaller is better.
+    fn rank(&self) -> (bool, i64, std::cmp::Reverse<u64>, E12, &str) {
+        (
+            self.timestamp == 0,
+            self.norm,
+            std::cmp::Reverse(self.timestamp),
+            self.position,
+            &self.node,
+        )
+    }
+}
+
 impl fmt::Display for EisensteinRegister {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "E12({},{} norm={} from={})", 
-            self.position.0, self.position.1, self.norm, self.node)
+        write!(
+            f,
+            "E12({},{} norm={} from={})",
+            self.position.0, self.position.1, self.norm, self.node
+        )
     }
 }
 
@@ -117,7 +133,7 @@ mod tests {
     #[test]
     fn test_lower_norm_wins() {
         let mut a = EisensteinRegister::new((3, 3), "node-a"); // norm = 9
-        let b = EisensteinRegister::new((1, 0), "node-b");     // norm = 1
+        let b = EisensteinRegister::new((1, 0), "node-b"); // norm = 1
         a.merge(&b);
         assert_eq!(a.position, (1, 0)); // Lower norm wins
     }

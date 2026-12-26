@@ -3,10 +3,10 @@
 //! The top-level state of a constraint satisfaction system as a single CRDT.
 //! Combines all sub-CRDTs into one mergeable unit.
 
-use crate::merge::Merge;
 use crate::counter::ConstraintGCounter;
-use crate::orset::ConstraintORSet;
 use crate::eisenstein::EisensteinRegister;
+use crate::merge::Merge;
+use crate::orset::ConstraintORSet;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -30,11 +30,14 @@ pub struct ConstraintState {
 
 impl ConstraintState {
     pub fn new(node_id: &str) -> Self {
+        // Not a write yet: timestamp 0 and no author, the same on every node.
+        let mut position = EisensteinRegister::new((0, 0), "");
+        position.timestamp = 0;
         Self {
             node_id: node_id.to_string(),
             constraints: ConstraintORSet::new(),
             metrics: ConstraintGCounter::new(),
-            position: EisensteinRegister::new((0, 0), node_id),
+            position,
             version: 0,
         }
     }
@@ -97,11 +100,25 @@ impl Merge for ConstraintState {
 
 impl fmt::Display for ConstraintState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ConstraintState(node={}, v={}, {} active, {:.1}% satisfied, pos={})",
-            self.node_id, self.version,
+        write!(
+            f,
+            "ConstraintState(node={}, v={}, {} active, {:.1}% satisfied, pos={})",
+            self.node_id,
+            self.version,
             self.active_constraint_count(),
             self.satisfaction_rate() * 100.0,
-            self.position)
+            self.position
+        )
+    }
+}
+
+impl PartialEq for ConstraintState {
+    fn eq(&self, other: &Self) -> bool {
+        // CRDT semantics: equality is about the data, not the node_id
+        self.constraints == other.constraints
+            && self.metrics == other.metrics
+            && self.position == other.position
+            && self.version == other.version
     }
 }
 
@@ -206,15 +223,5 @@ mod tests {
         let json = s.to_json();
         assert!(json.contains("test"));
         assert!(json.contains("c1"));
-    }
-}
-
-impl PartialEq for ConstraintState {
-    fn eq(&self, other: &Self) -> bool {
-        // CRDT semantics: equality is about the data, not the node_id
-        self.constraints == other.constraints
-            && self.metrics == other.metrics
-            && self.position == other.position
-            && self.version == other.version
     }
 }

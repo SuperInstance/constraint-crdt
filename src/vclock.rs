@@ -13,10 +13,17 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// A vector clock for causal ordering across fleet nodes.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VectorClock {
     /// Per-node logical timestamps
     clock: HashMap<String, u64>,
+}
+
+/// A missing node and a node at zero are the same clock.
+impl PartialEq for VectorClock {
+    fn eq(&self, other: &Self) -> bool {
+        self.compare(other) == CausalOrder::Equal
+    }
 }
 
 /// The causal relationship between two vector clocks.
@@ -79,8 +86,12 @@ impl VectorClock {
         for node in &all_nodes {
             let s = self.clock.get(*node).copied().unwrap_or(0);
             let o = other.clock.get(*node).copied().unwrap_or(0);
-            if s < o { self_less = true; }
-            if s > o { other_less = true; }
+            if s < o {
+                self_less = true;
+            }
+            if s > o {
+                other_less = true;
+            }
         }
 
         match (self_less, other_less) {
@@ -93,7 +104,10 @@ impl VectorClock {
 
     /// Is this clock happened-before or equal to other?
     pub fn happened_before_or_equal(&self, other: &Self) -> bool {
-        matches!(self.compare(other), CausalOrder::Before | CausalOrder::Equal)
+        matches!(
+            self.compare(other),
+            CausalOrder::Before | CausalOrder::Equal
+        )
     }
 
     /// Is this clock concurrent with other?
@@ -108,7 +122,7 @@ impl VectorClock {
 
     /// Total logical time (sum of all counters).
     pub fn total_time(&self) -> u64 {
-        self.clock.values().sum()
+        self.clock.values().fold(0, |a, &b| a.saturating_add(b))
     }
 
     /// All nodes tracked.
@@ -133,7 +147,9 @@ impl fmt::Display for VectorClock {
         entries.sort_by_key(|(k, _)| *k);
         write!(f, "VC{{")?;
         for (i, (node, time)) in entries.iter().enumerate() {
-            if i > 0 { write!(f, ", ")?; }
+            if i > 0 {
+                write!(f, ", ")?;
+            }
             write!(f, "{}:{}", node, time)?;
         }
         write!(f, "}}")
@@ -213,7 +229,7 @@ mod tests {
     #[test]
     fn test_merge_takes_max() {
         let mut a = VectorClock::from_node("x", 5);
-        let mut b = VectorClock::from_node("x", 10);
+        let b = VectorClock::from_node("x", 10);
         a.merge(&b);
         assert_eq!(a.get("x"), 10);
     }

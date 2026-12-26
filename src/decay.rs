@@ -7,13 +7,12 @@
 //! Uses exponential decay: weight = e^(-λ * age)
 //! The decay parameter λ controls how fast old data becomes irrelevant.
 //!
-//! Novel: the decay IS a semilattice operation (monotone decreasing),
-//! so time-decay CRDTs still satisfy C/A/I laws.
+//! Merge keeps, per node, the accumulator with the latest time, so it satisfies
+//! the C/A/I laws as long as each node name is written by one replica only.
 
 use crate::merge::Merge;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fmt;
 
 /// A time-decaying counter. Each event decays exponentially.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +27,12 @@ pub struct DecayCounter {
 
 impl DecayCounter {
     pub fn new(half_life_secs: f64) -> Self {
+        // A NaN half-life means no decay; zero or less means all but instant.
+        let half_life_secs = if half_life_secs.is_nan() {
+            f64::INFINITY
+        } else {
+            half_life_secs.max(f64::MIN_POSITIVE)
+        };
         // λ = ln(2) / half_life
         let lambda = 2.0_f64.ln() / half_life_secs;
         Self {
@@ -38,18 +43,28 @@ impl DecayCounter {
     }
 
     /// Record an event from a node at a given time.
+    ///
+    /// Negative and non-finite values are ignored. An event older than the
+    /// node's latest one is added after decaying it to that time.
     pub fn record(&mut self, node: &str, value: f64, time_ns: u64) {
-        let entry = self.accumulators.entry(node.to_string()).or_insert((0.0, 0));
-        
-        // Decay existing value to current time
-        let elapsed_ns = time_ns.saturating_sub(entry.1);
-        let elapsed_secs = elapsed_ns as f64 / 1e9;
-        entry.0 *= (-self.lambda * elapsed_secs).exp();
-        
-        // Add new value
-        entry.0 += value;
-        entry.1 = time_ns;
-        
+        if !value.is_finite() || value < 0.0 {
+            return;
+        }
+        let lambda = self.lambda;
+        let decay = |ns: u64| (-lambda * (ns as f64 / 1e9)).exp();
+        let entry = self
+            .accumulators
+            .entry(node.to_string())
+            .or_insert((0.0, 0));
+
+        if time_ns >= entry.1 {
+            entry.0 = entry.0 * decay(time_ns - entry.1) + value;
+            entry.1 = time_ns;
+        } else {
+            // The clock must not move back, or a merge would drop this event.
+            entry.0 += value * decay(entry.1 - time_ns);
+        }
+
         self.recompute_total();
     }
 
@@ -111,7 +126,7 @@ impl Merge for DecayCounter {
 
 impl PartialEq for DecayCounter {
     fn eq(&self, other: &Self) -> bool {
-        (self.total - other.total).abs() < 0.001
+        self.lambda == other.lambda && self.accumulators == other.accumulators
     }
 }
 
@@ -152,7 +167,9 @@ impl DecayConstraintState {
         let sat = self.satisfied.total(time_ns);
         let vio = self.violations.total(time_ns);
         let total = sat + vio;
-        if total == 0.0 { return 1.0; }
+        if total == 0.0 {
+            return 1.0;
+        }
         sat / total
     }
 
@@ -178,7 +195,6 @@ impl PartialEq for DecayConstraintState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::merge::laws;
 
     const NS_PER_SEC: u64 = 1_000_000_000;
 
@@ -186,11 +202,11 @@ mod tests {
     fn test_decay() {
         let mut dc = DecayCounter::new(1.0); // 1 second half-life
         dc.record("a", 100.0, 0);
-        
+
         // After 1 second, should be ~50
         let val = dc.node_value("a", NS_PER_SEC);
         assert!((val - 50.0).abs() < 1.0, "Expected ~50, got {:.1}", val);
-        
+
         // After 2 seconds, should be ~25
         let val = dc.node_value("a", 2 * NS_PER_SEC);
         assert!((val - 25.0).abs() < 1.0, "Expected ~25, got {:.1}", val);
@@ -201,20 +217,24 @@ mod tests {
         let mut dc = DecayCounter::new(1.0);
         dc.record("a", 100.0, 0); // 100 at t=0
         dc.record("b", 100.0, 5 * NS_PER_SEC); // 100 at t=5s
-        
+
         // At t=6s: a decayed to ~3.1, b decayed to ~50
         let total = dc.total(6 * NS_PER_SEC);
-        assert!(total < 60.0, "Recent violations should dominate, total={:.1}", total);
+        assert!(
+            total < 60.0,
+            "Recent violations should dominate, total={:.1}",
+            total
+        );
     }
 
     #[test]
     fn test_merge_takes_latest() {
         let mut a = DecayCounter::new(1.0);
         a.record("x", 100.0, 10 * NS_PER_SEC);
-        
+
         let mut b = DecayCounter::new(1.0);
         b.record("x", 200.0, 20 * NS_PER_SEC);
-        
+
         let merged = a.merged(&b);
         // Should take b's value (later timestamp)
         assert!(merged.accumulators.get("x").unwrap().1 == 20 * NS_PER_SEC);
@@ -225,7 +245,7 @@ mod tests {
         let mut state = DecayConstraintState::new("test", 60.0); // 1 min half-life
         state.record_satisfied(100.0, 0);
         state.record_violations(5.0, 0);
-        
+
         // At t=0: rate = 100/105 ≈ 95.2%
         let rate = state.satisfaction_rate(0);
         assert!((rate - 0.952).abs() < 0.01);
@@ -235,9 +255,13 @@ mod tests {
     fn test_old_violations_decay() {
         let mut state = DecayConstraintState::new("test", 1.0);
         state.record_violations(100.0, 0);
-        
+
         // After 10 half-lives, violations should be negligible
         let weight = state.violation_weight(10 * NS_PER_SEC);
-        assert!(weight < 1.0, "Old violations should decay: weight={:.2}", weight);
+        assert!(
+            weight < 1.0,
+            "Old violations should decay: weight={:.2}",
+            weight
+        );
     }
 }

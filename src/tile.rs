@@ -4,10 +4,10 @@
 //! By making tiles CRDTs, multiple agents can contribute to the same room
 //! without coordination — tiles merge automatically.
 
-use crate::merge::Merge;
 use crate::counter::ConstraintGCounter;
-use crate::orset::ConstraintORSet;
 use crate::eisenstein::EisensteinRegister;
+use crate::merge::Merge;
+use crate::orset::ConstraintORSet;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -68,8 +68,9 @@ impl FleetTile {
 
     /// Add a tag
     pub fn tag(&mut self, tag: &str) {
-        if !self.tags.contains(&tag.to_string()) {
-            self.tags.push(tag.to_string());
+        if !self.has_tag(tag) {
+            let at = self.tags.partition_point(|t| t.as_str() < tag);
+            self.tags.insert(at, tag.to_string());
         }
     }
 
@@ -123,12 +124,12 @@ impl Merge for FleetTile {
         self.metrics.merge(&other.metrics);
 
         // Merge tags (union)
-        for tag in &other.tags {
-            self.tag(tag);
-        }
+        self.tags.extend(other.tags.iter().cloned());
+        self.tags.sort();
+        self.tags.dedup();
 
-        // Content: latest wins (by timestamp)
-        if other.updated_at > self.updated_at {
+        // Content: latest wins (by timestamp, then by the content itself)
+        if (other.updated_at, &other.content) > (self.updated_at, &self.content) {
             self.content = other.content.clone();
             self.content_hash = other.content_hash;
             self.updated_at = other.updated_at;
@@ -141,18 +142,26 @@ impl Merge for FleetTile {
             _ => {}
         }
 
-        // Created at: take earliest
-        self.created_at = self.created_at.min(other.created_at);
+        // Created at and author: take the earliest (ties by author name)
+        if (other.created_at, &other.author) < (self.created_at, &self.author) {
+            self.created_at = other.created_at;
+            self.author = other.author.clone();
+        }
     }
 }
 
 impl fmt::Display for FleetTile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Tile({}/{} by={}, {} bytes, {} constraints, {})",
-            self.room, self.id, self.author,
+        write!(
+            f,
+            "Tile({}/{} by={}, {} bytes, {} constraints, {})",
+            self.room,
+            self.id,
+            self.author,
             self.content.len(),
             self.constraints.len(),
-            self.metrics)
+            self.metrics
+        )
     }
 }
 

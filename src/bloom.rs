@@ -40,9 +40,10 @@ impl BloomCRDT {
     /// `expected_items`: estimated number of constraints
     /// `fp_rate`: target false positive rate (e.g. 0.01 = 1%)
     pub fn new(expected_items: usize, fp_rate: f64) -> Self {
-        let m = optimal_m(expected_items, fp_rate);
-        let k = optimal_k(m, expected_items);
-        let words = (m + 63) / 64;
+        let expected_items = expected_items.max(1);
+        let m = optimal_m(expected_items, fp_rate.clamp(1e-12, 1.0)).max(1);
+        let k = optimal_k(m, expected_items).max(1);
+        let words = m.div_ceil(64);
         Self {
             bits: vec![0u64; words],
             k,
@@ -51,9 +52,11 @@ impl BloomCRDT {
         }
     }
 
-    /// Create with specific parameters.
+    /// Create with specific parameters. `m == 0` gives a saturated filter,
+    /// which answers "present" to everything.
     pub fn with_params(m: usize, k: usize) -> Self {
-        let words = (m + 63) / 64;
+        let k = if m == 0 { 0 } else { k };
+        let words = m.div_ceil(64);
         Self {
             bits: vec![0u64; words],
             k,
@@ -88,9 +91,7 @@ impl BloomCRDT {
 
     /// Estimated false positive rate at current fill level.
     pub fn estimated_fpr(&self) -> f64 {
-        let set_bits = self.set_bit_count();
-        let ratio = set_bits as f64 / self.m as f64;
-        ratio.powi(self.k as i32)
+        self.fill_ratio().powi(self.k as i32)
     }
 
     /// Number of bits set.
@@ -100,6 +101,9 @@ impl BloomCRDT {
 
     /// Fill ratio (0.0 - 1.0).
     pub fn fill_ratio(&self) -> f64 {
+        if self.m == 0 {
+            return 1.0;
+        }
         self.set_bit_count() as f64 / self.m as f64
     }
 
@@ -119,13 +123,16 @@ impl BloomCRDT {
     }
 
     /// Hash an item to k positions using double hashing.
+    ///
+    /// Done in `u64` so that 32-bit and 64-bit replicas set the same bits.
     fn hash(&self, item: &str) -> Vec<usize> {
-        let mut result = Vec::with_capacity(self.k);
-        let (h1, h2) = double_hash(item);
-        for i in 0..self.k {
-            result.push(((h1 as usize).wrapping_add(i.wrapping_mul(h2 as usize))) % self.m);
+        if self.m == 0 {
+            return Vec::new();
         }
-        result
+        let (h1, h2) = double_hash(item);
+        (0..self.k as u64)
+            .map(|i| (h1.wrapping_add(i.wrapping_mul(h2)) % self.m as u64) as usize)
+            .collect()
     }
 
     fn index(&self, pos: usize) -> (usize, usize) {
@@ -135,9 +142,17 @@ impl BloomCRDT {
 
 impl Merge for BloomCRDT {
     fn merge(&mut self, other: &Self) {
-        // Bitwise OR — the semilattice join for Bloom filters
-        for i in 0..self.bits.len().min(other.bits.len()) {
-            self.bits[i] |= other.bits[i];
+        // Bitwise OR — the semilattice join for Bloom filters.
+        // Filters of different shape put a name on different bits, so there is
+        // no OR that keeps every member. The join is then the saturated filter
+        // ("everything may be present"), which absorbs all later merges.
+        if self.m != other.m || self.k != other.k {
+            self.m = 0;
+            self.k = 0;
+            self.bits.clear();
+        }
+        for (mine, theirs) in self.bits.iter_mut().zip(&other.bits) {
+            *mine |= theirs;
         }
         // Take max count (approximate)
         self.count = self.count.max(other.count);
@@ -171,8 +186,15 @@ fn double_hash(item: &str) -> (u64, u64) {
 
 impl fmt::Display for BloomCRDT {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "BloomCRDT({} items, {} bits, k={}, FPR={:.4}, {} bytes)",
-            self.count, self.m, self.k, self.estimated_fpr(), self.space_bytes())
+        write!(
+            f,
+            "BloomCRDT({} items, {} bits, k={}, FPR={:.4}, {} bytes)",
+            self.count,
+            self.m,
+            self.k,
+            self.estimated_fpr(),
+            self.space_bytes()
+        )
     }
 }
 
@@ -185,8 +207,10 @@ mod tests {
     fn test_no_false_negatives() {
         let mut bf = BloomCRDT::new(1000, 0.01);
         let items: Vec<String> = (0..1000).map(|i| format!("constraint_{}", i)).collect();
-        for item in &items { bf.insert(item); }
-        
+        for item in &items {
+            bf.insert(item);
+        }
+
         // Every inserted item must be found
         for item in &items {
             assert!(bf.contains(item), "False negative for {}", item);
@@ -196,7 +220,9 @@ mod tests {
     #[test]
     fn test_measured_false_positive_rate() {
         let mut bf = BloomCRDT::new(1000, 0.01);
-        for i in 0..1000 { bf.insert(&format!("item_{}", i)); }
+        for i in 0..1000 {
+            bf.insert(&format!("item_{}", i));
+        }
 
         let mut false_positives = 0;
         let trials = 100_000;
@@ -229,16 +255,19 @@ mod tests {
     #[test]
     fn test_merge_commutative() {
         let mut a = BloomCRDT::new(100, 0.01);
-        a.insert("a1"); a.insert("a2");
+        a.insert("a1");
+        a.insert("a2");
         let mut b = BloomCRDT::new(100, 0.01);
-        b.insert("b1"); b.insert("b2");
+        b.insert("b1");
+        b.insert("b2");
         assert!(laws::check_commutative(&a, &b));
     }
 
     #[test]
     fn test_merge_idempotent() {
         let mut a = BloomCRDT::new(100, 0.01);
-        a.insert("a1"); a.insert("a2");
+        a.insert("a1");
+        a.insert("a2");
         assert!(laws::check_idempotent(&a));
     }
 
@@ -269,8 +298,10 @@ mod tests {
         let bloom_bytes = bf.wire_size();
         let exact_bytes = 10_000 * 32; // Assuming ~32 byte constraint IDs
         let ratio = bloom_bytes as f64 / exact_bytes as f64;
-        println!("Bloom: {} bytes, Exact: {} bytes, Ratio: {:.2}x", 
-            bloom_bytes, exact_bytes, ratio);
+        println!(
+            "Bloom: {} bytes, Exact: {} bytes, Ratio: {:.2}x",
+            bloom_bytes, exact_bytes, ratio
+        );
         assert!(ratio < 0.15, "Bloom should be much smaller");
     }
 }

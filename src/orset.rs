@@ -8,6 +8,7 @@
 //! the constraint stays — safe default for safety-critical systems.
 
 use crate::merge::Merge;
+use crate::merkle::{put_map, put_str, put_u64};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -34,6 +35,12 @@ pub struct ConstraintORSet {
     seq: HashMap<String, u64>,
 }
 
+impl Default for ConstraintORSet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ConstraintORSet {
     pub fn new() -> Self {
         Self {
@@ -51,7 +58,7 @@ impl ConstraintORSet {
 
         self.elements
             .entry(constraint_id.to_string())
-            .or_insert_with(HashSet::new)
+            .or_default()
             .insert(tag);
     }
 
@@ -93,9 +100,8 @@ impl ConstraintORSet {
     /// Garbage collect tombstones older than a given sequence number per node.
     /// Only call this when you're sure all nodes have seen these operations.
     pub fn gc_tombstones(&mut self, node: &str, before_seq: u64) {
-        self.tombstones.retain(|(n, seq)| {
-            !(n == node && *seq < before_seq)
-        });
+        self.tombstones
+            .retain(|(n, seq)| !(n == node && *seq < before_seq));
     }
 }
 
@@ -103,9 +109,7 @@ impl Merge for ConstraintORSet {
     fn merge(&mut self, other: &Self) {
         // Merge elements (union of tags per constraint)
         for (constraint, tags) in &other.elements {
-            let entry = self.elements
-                .entry(constraint.clone())
-                .or_insert_with(HashSet::new);
+            let entry = self.elements.entry(constraint.clone()).or_default();
             entry.extend(tags.iter().cloned());
         }
 
@@ -118,25 +122,62 @@ impl Merge for ConstraintORSet {
             *entry = (*entry).max(*seq);
         }
 
-        // Remove elements whose tags are ALL tombstoned (add-wins)
+        // Drop tombstoned tags, then constraints with no live tag (add-wins).
+        // A dead tag left behind would come back to life once
+        // `gc_tombstones` forgot that it was removed.
+        let tombstones = &self.tombstones;
         self.elements.retain(|_, tags| {
-            tags.iter().any(|tag| !self.tombstones.contains(tag))
+            tags.retain(|tag| !tombstones.contains(tag));
+            !tags.is_empty()
         });
     }
 }
 
+/// Equality of the whole CRDT state, not only of the active constraint names:
+/// two sets with the same names but different tags or tombstones can merge
+/// differently.
 impl PartialEq for ConstraintORSet {
     fn eq(&self, other: &Self) -> bool {
-        let self_keys: HashSet<_> = self.elements.keys().collect();
-        let other_keys: HashSet<_> = other.elements.keys().collect();
-        self_keys == other_keys
+        self.elements == other.elements
+            && self.tombstones == other.tombstones
+            && self.seq == other.seq
+    }
+}
+
+impl ConstraintORSet {
+    /// Feed the whole state to `out` in a canonical order, length-prefixed.
+    pub(crate) fn canonical(&self, out: &mut dyn FnMut(&[u8])) {
+        let mut tags: Vec<(&str, &Tag)> = self
+            .elements
+            .iter()
+            .flat_map(|(id, t)| t.iter().map(move |t| (id.as_str(), t)))
+            .collect();
+        tags.sort();
+        put_u64(out, tags.len() as u64);
+        for (id, (node, seq)) in tags {
+            put_str(out, id);
+            put_str(out, node);
+            put_u64(out, *seq);
+        }
+        let mut dead: Vec<&Tag> = self.tombstones.iter().collect();
+        dead.sort();
+        put_u64(out, dead.len() as u64);
+        for (node, seq) in dead {
+            put_str(out, node);
+            put_u64(out, *seq);
+        }
+        put_map(out, &self.seq);
     }
 }
 
 impl fmt::Display for ConstraintORSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ConstraintORSet({} active, {} tombstones)",
-            self.len(), self.tombstone_count())
+        write!(
+            f,
+            "ConstraintORSet({} active, {} tombstones)",
+            self.len(),
+            self.tombstone_count()
+        )
     }
 }
 
@@ -174,13 +215,15 @@ mod tests {
         // But node A never saw the remove — it still has the add
         // After merge: add wins (node-a's tag survives because b tombstoned node-b's tag)
         // In this case b tombstoned node-a's tag, so add-wins requires a NEW add
-        
+
         // Re-add from node-b after removing — add-wins means new add survives
         b.add("bounds_check", "node-b");
 
         let merged = a.merged(&b);
-        assert!(merged.contains("bounds_check"),
-            "add-wins: re-added constraint should survive");
+        assert!(
+            merged.contains("bounds_check"),
+            "add-wins: re-added constraint should survive"
+        );
     }
 
     #[test]

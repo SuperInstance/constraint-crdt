@@ -8,9 +8,7 @@
 //!
 //! All random seeds are deterministic — same seed, same simulation.
 
-use crate::gossip::{GossipNode, GossipMessage, GossipResult};
-use crate::state::ConstraintState;
-use std::collections::HashMap;
+use crate::gossip::GossipNode;
 
 /// Simulation seed for deterministic randomness.
 pub struct SimRng {
@@ -19,7 +17,9 @@ pub struct SimRng {
 
 impl SimRng {
     pub fn new(seed: u64) -> Self {
-        Self { state: seed }
+        // xorshift never leaves zero, so give seed 0 another state.
+        let state = if seed == 0 { 0x9e3779b97f4a7c15 } else { seed };
+        Self { state }
     }
 
     /// xorshift64 — fast, deterministic, good enough for simulation.
@@ -44,19 +44,15 @@ impl SimRng {
 
     /// Pick a random peer index (not self).
     pub fn random_peer(&mut self, self_idx: usize, total: usize) -> usize {
-        if total <= 1 { return 0; }
+        if total <= 1 {
+            return 0;
+        }
         let mut peer = (self.next_u64() as usize) % (total - 1);
-        if peer >= self_idx { peer += 1; }
+        if peer >= self_idx {
+            peer += 1;
+        }
         peer
     }
-}
-
-/// A delayed message in the network.
-#[derive(Debug, Clone)]
-struct InFlightMessage {
-    from: usize,
-    message: GossipMessage,
-    deliver_at_round: u64,
 }
 
 /// The simulation environment.
@@ -67,8 +63,6 @@ pub struct Simulation {
     rng: SimRng,
     /// Message loss rate (0.0 = no loss, 1.0 = all lost).
     pub loss_rate: f64,
-    /// Messages in flight (delayed delivery).
-    in_flight: Vec<InFlightMessage>,
     /// Current simulation round.
     round: u64,
     /// Statistics.
@@ -96,7 +90,6 @@ impl Simulation {
             nodes,
             rng: SimRng::new(seed),
             loss_rate: 0.0,
-            in_flight: Vec::new(),
             round: 0,
             stats: SimStats::default(),
         }
@@ -162,15 +155,9 @@ impl Simulation {
             self.step();
 
             // Check convergence: all nodes have the same state hash
-            if self.nodes.len() > 1 {
-                let hashes: Vec<_> = self.nodes.iter()
-                    .map(|n| crate::merkle::StateHash::from_state(&n.state))
-                    .collect();
-                let first = hashes[0];
-                if hashes.iter().all(|h| *h == first) {
-                    self.stats.convergence_rounds.push(self.round);
-                    return Some(self.round);
-                }
+            if self.is_converged() {
+                self.stats.convergence_rounds.push(self.round);
+                return Some(self.round);
             }
         }
         None
@@ -188,8 +175,12 @@ impl Simulation {
 
     /// Check if all nodes have converged to the same state.
     pub fn is_converged(&self) -> bool {
-        if self.nodes.len() <= 1 { return true; }
-        let hashes: Vec<_> = self.nodes.iter()
+        if self.nodes.len() <= 1 {
+            return true;
+        }
+        let hashes: Vec<_> = self
+            .nodes
+            .iter()
             .map(|n| crate::merkle::StateHash::from_state(&n.state))
             .collect();
         let first = hashes[0];
@@ -202,11 +193,13 @@ impl Simulation {
         for node in &self.nodes {
             lines.push(format!("  {}", node));
         }
-        lines.push(format!("Stats: {} sent, {} dropped, {} delivered, {} state changes",
+        lines.push(format!(
+            "Stats: {} sent, {} dropped, {} delivered, {} state changes",
             self.stats.total_messages_sent,
             self.stats.messages_dropped,
             self.stats.messages_delivered,
-            self.stats.state_changes));
+            self.stats.state_changes
+        ));
         lines.push(format!("Converged: {}", self.is_converged()));
         lines.join("\n")
     }
@@ -238,11 +231,17 @@ mod tests {
         let mut dropped = 0;
         let trials = 10000;
         for _ in 0..trials {
-            if rng.should_drop(0.5) { dropped += 1; }
+            if rng.should_drop(0.5) {
+                dropped += 1;
+            }
         }
         // Should be roughly 50% ± 2%
         let rate = dropped as f64 / trials as f64;
-        assert!(rate > 0.47 && rate < 0.53, "Loss rate was {:.3}, expected ~0.5", rate);
+        assert!(
+            rate > 0.47 && rate < 0.53,
+            "Loss rate was {:.3}, expected ~0.5",
+            rate
+        );
     }
 
     #[test]
@@ -265,7 +264,10 @@ mod tests {
         }
 
         let converged = sim.run_until_converged(50);
-        assert!(converged.is_some(), "5 nodes should converge within 50 rounds");
+        assert!(
+            converged.is_some(),
+            "5 nodes should converge within 50 rounds"
+        );
         for node in &sim.nodes {
             assert_eq!(node.state.active_constraint_count(), 5);
         }
